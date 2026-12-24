@@ -240,4 +240,4 @@ Replace `persistent_notification.create` with `notify.mobile_app_<your_phone>` i
 5. Paste the `mqtt:` sensors from chapter 6 into `configuration.yaml`, reload/restart HA.
 6. Add the dashboard card and (optionally) the error/status automations.
 
-For the full description of MQTT settings and heater diagnostics see [`manual/Complete_manual_PM-AG-8M6_EN.html`](manual/Complete_manual_PM-AG-8M6_EN.html), chapters 13 and 18.
+For the full description of MQTT settings and heater diagnostics see [`manual/Complete_manual_PM-AG-8M6_EN.md`](manual/Complete_manual_PM-AG-8M6_EN.md), chapters 13 and 18.
