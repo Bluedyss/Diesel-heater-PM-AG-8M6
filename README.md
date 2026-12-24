@@ -27,7 +27,7 @@ Both variants include a bilingual **CZ / EN** web interface (English default on 
 ## Wiring (ESP32-C3)
 
 - UART1: **GPIO7 = TX** (to heater controller), **GPIO6 = RX** (status from heater), **250000 baud, 8N1**.
-- Connect **signal wires and common ground (GND) only**. **Never connect the heater's red 5 V wire to the ESP32-C3** – power the ESP separately.
+- Connect **signal wires and common ground (GND) only**. *Connect the heater's red 5 V wire to 5 V pin the ESP32-C3** – power the ESP.
 - GPIO5 is not used.
 - GSM variant additionally: SIM800L **GPIO4 = RX**, **GPIO10 = TX**, **GPIO3 = RST** (separate modem power supply with common GND).
 
