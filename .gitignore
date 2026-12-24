@@ -1,0 +1,24 @@
+# PlatformIO build artifacts
+.pio/
+.pio/build/
+.pio/libdeps/
+build/
+*.elf
+*.bin
+*.map
+*.hex
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.pyc
+
+# Local secrets / notes
+.env
+*.local.json
+secrets.*

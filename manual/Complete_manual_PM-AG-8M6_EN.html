@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Complete manual – PM-AG-8M6 Heater Controller (ESP32-C3)</title>
+<style>
+:root{--bg:#0f1419;--card:#171d24;--line:#2a3642;--text:#e8eef5;--muted:#a9b8c7;--ok:#66d18b;--warn:#f0c36a;--bad:#ff8a8a;--accent:#8cc4ff}
+*{box-sizing:border-box}body{margin:0;font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+main{max-width:1120px;margin:0 auto;padding:28px 18px 60px}
+h1{margin:0 0 6px;font-size:30px}h2{margin:34px 0 10px;font-size:22px;border-bottom:1px solid var(--line);padding-bottom:6px}
+h3{margin:20px 0 8px;font-size:17px;color:#d7e6f7}h4{margin:14px 0 6px;font-size:15px;color:var(--accent)}
+p,li,td,th{color:var(--text)}.muted{color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:12px 0}
+.toc{background:#121a22;border:1px solid #334252;border-radius:10px;padding:14px 18px;margin:18px 0}
+.toc ol{columns:2;column-gap:32px;margin:8px 0 0 20px;padding:0}
+.toc li{margin:3px 0;break-inside:avoid}.toc a{color:var(--accent);text-decoration:none}.toc a:hover{text-decoration:underline}
+code,kbd{background:#101820;border:1px solid #2d3a47;border-radius:5px;padding:1px 5px;font-size:.94em}
+table{width:100%;border-collapse:collapse;margin:10px 0;font-size:14px}
+th,td{border:1px solid var(--line);padding:8px 10px;vertical-align:top;text-align:left}
+th{background:#1b2733;color:#d7e6f7}
+ul{margin:6px 0 6px 20px}ol{margin:6px 0 6px 20px}li{margin:3px 0}
+.small{font-size:13px;color:var(--muted)}
+.note{background:#121a22;border:1px solid #334252;border-radius:8px;padding:10px 12px;margin:8px 0}
+.warn{border-left:4px solid var(--warn)}.bad{border-left:4px solid var(--bad)}.ok{border-left:4px solid var(--ok)}.info{border-left:4px solid var(--accent)}
+.tag{display:inline-block;border:1px solid #3a4d60;border-radius:4px;padding:0 5px;font-size:12px;color:var(--accent);background:#12202c}
+@media print{body{background:#fff;color:#000}.card,.note,.toc{background:#fff;border-color:#999}th{background:#eee;color:#000}.muted,.small,li,p,td,th{color:#000}.toc a{color:#000}h2{border-color:#999}}
+</style>
+</head>
+<body><main>
+
+<h1>Complete manual – PM-AG-8M6 Heater Controller</h1>
+<p class="muted">ESP32-C3 web controller for the PM-AG-8M6 standalone diesel heater · English edition · Covers both firmware variants and every menu item.</p>
+
+<div class="toc">
+<b>Contents</b>
+<ol>
+<li><a href="#c1">About this manual and the two variants</a></li>
+<li><a href="#c2">Safety instructions</a></li>
+<li><a href="#c3">Hardware, wiring and power</a></li>
+<li><a href="#c4">How the system works</a></li>
+<li><a href="#c5">First-time setup, step by step</a></li>
+<li><a href="#c6">Interface structure and saving rules</a></li>
+<li><a href="#c7">Main page – complete reference</a></li>
+<li><a href="#c8">Settings → General – complete reference</a></li>
+<li><a href="#c9">Settings → Temperature – complete reference</a></li>
+<li><a href="#c10">Settings → Time / NTP – complete reference</a></li>
+<li><a href="#c11">Settings → Timers – complete reference</a></li>
+<li><a href="#c12">Settings → WiFi – complete reference</a></li>
+<li><a href="#c13">Settings → MQTT – complete reference</a></li>
+<li><a href="#c14">Settings → SMS / GSM – complete reference [GSM]</a></li>
+<li><a href="#c15">Settings → Advanced – complete reference</a></li>
+<li><a href="#c16">Help page</a></li>
+<li><a href="#c17">Error codes E-01 … E-10</a></li>
+<li><a href="#c18">UART communication – decoding frames and how it works</a></li>
+<li><a href="#c19">Troubleshooting</a></li>
+<li><a href="#c20">Firmware updates, USB flashing and serial debug</a></li>
+<li><a href="#c21">Defaults, data storage, glossary and FAQ</a></li>
+</ol>
+</div>
+
+<h2 id="c1">1. About this manual and the two variants</h2>
+<div class="card">
+<p>This manual explains <b>every</b> screen, readout, field, button, setting, SMS command, placeholder, error code and troubleshooting step of the ESP32-C3 controller for the PM-AG-8M6 diesel heater. It is written for end users; no programming knowledge is required.</p>
+<table>
+<tr><th>Variant</th><th>Directory / firmware</th><th>What it adds</th></tr>
+<tr><td><b>WiFi + MQTT</b></td><td><code>heater-PM-AG-8M6-mqtt</code></td><td>Web interface, weekly timers, NTP with automatic DST, optional home WiFi (STA), MQTT status publishing.</td></tr>
+<tr><td><b>WiFi + MQTT + GSM/SMS</b></td><td><code>heater-PM-AG-8M6-mqtt-gsm</code></td><td>Everything above plus SIM800L GSM module: SMS commands, allowed phone numbers, reply templates, credit check, SMS log and GSM diagnostics.</td></tr>
+</table>
+<p>Sections and buttons marked <span class="tag">GSM</span> exist only in the GSM/SMS variant. Both variants provide a <b>CZ / EN</b> language switch; all names in this manual refer to the <b>English</b> interface. If your device shows Czech, go to <b>Settings → General → Language</b> and press <b>English (EN)</b> (the factory default is Czech).</p>
+</div>
+
+<h2 id="c2">2. Safety instructions</h2>
+<div class="card bad">
+<ul>
+<li>Install and vent the heater strictly according to the manufacturer's instructions. The exhaust and combustion air intake must be outside occupied spaces; keep flammable materials away from the hot-air outlet.</li>
+<li>The controller provides remote control and status monitoring. It <b>does not replace</b> the heater's built-in safety devices, fuses, temperature limits, or human supervision. Never leave a running heater unattended in an enclosed space.</li>
+<li><b>Start</b> initiates a real ignition (glow plug, fuel pump, fan). <b>Ventilation ON</b> runs the fan, <b>Manual pump ON</b> moves fuel. Use these controls deliberately and only when the heater is installed properly.</li>
+<li>The glow plug can draw <b>10–13 A</b>. Never test the heater from a weak USB supply or an undersized power supply; use a properly rated 12 V / 24 V source with a suitable fuse.</li>
+<li>Between the heater and the ESP32-C3, connect <b>only the signal wires and common ground (GND)</b>. <b>Never connect the heater's red 5 V wire to the controller.</b> Power the ESP32-C3 separately (e.g. USB or a regulated 5 V supply) with common GND.</li>
+<li><b>Start-stop</b> mode behaves like a thermostat and may reignite the heater automatically after the temperature drops. Use <b>Stop</b> whenever you want a definitive shutdown.</li>
+<li>On errors <b>E-01 / E-02 / E-05</b>, stop operation immediately and eliminate the cause before restarting.</li>
+<li>Keep the heater off / in standby whenever you modify wiring, upload firmware or restart the controller.</li>
+</ul>
+</div>
+
+<h2 id="c3">3. Hardware, wiring and power</h2>
+<div class="card">
+<h3>3.1 Connection to the heater (both variants)</h3>
+<table>
+<tr><th>ESP32-C3 pin</th><th>Function</th><th>Connection</th></tr>
+<tr><td><b>GPIO7</b></td><td>UART1 TX (commands → heater)</td><td>Direct signal wire to the heater controller's serial input, common GND.</td></tr>
+<tr><td><b>GPIO6</b></td><td>UART1 RX (status ← heater)</td><td>Direct signal wire from the heater controller's serial output, common GND.</td></tr>
+<tr><td><b>GND</b></td><td>Common reference</td><td>Must be shared with the heater controller ground.</td></tr>
+<tr><td><b>GPIO5</b></td><td>Not used</td><td>Leave unconnected / disabled.</td></tr>
+<tr><td><b>Heater red 5 V wire</b></td><td>—</td><td><b>Never connect to the ESP32-C3.</b></td></tr>
+</table>
+<p>Serial parameters used by the controller: <b>250000 baud, 8 data bits, no parity, 1 stop bit (8N1)</b>. The ESP continuously listens for status reports from the heater; control actions are sent only when you request them (or when a timer fires).</p>
+
+<h3>3.2 GSM/SMS variant – SIM800L <span class="tag">GSM</span></h3>
+<table>
+<tr><th>ESP32-C3 pin</th><th>Function</th><th>Notes</th></tr>
+<tr><td><b>GPIO4</b></td><td>GSM RX</td><td>Connect to SIM800L TX.</td></tr>
+<tr><td><b>GPIO10</b></td><td>GSM TX</td><td>Connect to SIM800L RX.</td></tr>
+<tr><td><b>GPIO3</b></td><td>GSM RST</td><td>Modem reset / re-initialization output.</td></tr>
+</table>
+<p>The SIM800L needs its <b>own adequate power supply</b> (transmit bursts draw up to ~2 A at 3.7–4.2 V) with common GND shared with the ESP. A weak supply causes modem resets and failed SMS delivery. Insert an active SIM card with credit and disable SIM PIN lock.</p>
+
+<h3>3.3 Power recommendations</h3>
+<ul>
+<li>Power the ESP32-C3 from a stable 5 V source (USB or regulated converter) with sufficient current headroom.</li>
+<li>The heater's own power wiring must follow the manufacturer's specification, with an appropriately rated fuse close to the battery positive terminal.</li>
+<li>Do not share thin USB wiring with the heater's glow plug current.</li>
+</ul>
+</div>
+
+<h2 id="c4">4. How the system works</h2>
+<div class="card">
+<ul>
+<li><b>Two clocks, kept synchronized:</b> the ESP32-C3 keeps its own clock (from NTP or from your phone/PC), and the heater has its own internal display clock. Timers always use the <b>ESP clock</b>. To make the heater display show the same time as the web page, the controller sends the current day/hour/minute to the heater <b>once every minute</b> (and immediately after any time change). A manual adjustment on the heater display is therefore corrected within about a minute. This is a time-setting message only – it never starts the heater.</li>
+<li><b>Status monitoring:</b> the controller reads status frames from the heater continuously and refreshes the web page every couple of seconds. <b>Status age (s)</b> shows how many seconds have elapsed since the last valid status frame; a steadily increasing value means the link is broken.</li>
+<li><b>Timers run in the ESP:</b> weekly schedules are stored in the controller's non-volatile memory (NVS), not in the heater. They keep working across reboots without a home network or internet connection, as long as the ESP clock is correct.</li>
+<li><b>Access point always on:</b> the controller's own WiFi AP <code>heater-XXXXXX</code> stays active even in Client (STA) mode, so you always have a fallback way to reach the web page at <code>http://192.168.4.1</code>.</li>
+<li><b>PC WiFi is untouched:</b> connecting your phone/PC to the controller's AP does not alter your saved WiFi networks on that device.</li>
+<li><b>MQTT is publish-only:</b> status and availability are published to your broker; MQTT cannot control the heater.</li>
+<li><b>No automatic ignition:</b> the heater stays off/standby unless you explicitly press <b>Start</b>, enable a timer Start, or send an SMS <code>start</code> command.</li>
+</ul>
+</div>
+
+<h2 id="c5">5. First-time setup, step by step</h2>
+<div class="card ok">
+<ol>
+<li><b>Power and wire the controller</b> as described in chapter 3, leaving the heater off/standby.</li>
+<li><b>Connect to its WiFi:</b> look for <code>heater-XXXXXX</code> (the six characters are derived from the last 3 bytes of the controller's MAC address, e.g. <code>heater-1A2B3C</code>). Password: <code>heater1234</code>.</li>
+<li><b>Log in to the web:</b> open <code>http://192.168.4.1</code>; username <code>Admin</code>, password <code>12345678</code>. Browser Basic Auth will prompt once per session.</li>
+<li><b>Verify live data on Main:</b> Voltage, Ambient temp, Burner temp and Actual state should update, and <b>Status age (s)</b> should stay low (a few seconds). If values are frozen or invalid, do not operate the heater – check the wiring, common GND and power supply.</li>
+<li><b>Set the clock:</b> in <b>Settings → Time / NTP</b>, press <b>Set time from this device</b> (uses your phone/PC time) or configure NTP once connected to the internet. This also syncs the heater display clock.</li>
+<li><b>Set language and password:</b> in <b>Settings → General</b> choose <b>English (EN)</b> if desired and change the default <b>Web password</b> (at least 4 characters; enter it twice).</li>
+<li><b>Optional – join your home network:</b> in <b>Settings → WiFi</b>, choose <b>Client (STA)</b>, enter your home SSID and password, then press <b>Save &amp; reboot</b>. Reconnect your phone/PC to your home WiFi and find the controller's new IP in your router (or via <code>http://heater-ctrl.local</code>). NTP and MQTT require this connection.</li>
+<li><b>Optional – set up timers:</b> in <b>Settings → Timers</b>, configure the week and press <b>Save</b>.</li>
+<li><b>Optional – MQTT / SMS:</b> configure <b>Settings → MQTT</b> or <b>Settings → SMS</b> as needed and press the respective Save button.</li>
+</ol>
+<p class="note small">After any firmware update, press <kbd>Ctrl</kbd>+<kbd>F5</kbd> in the browser to force-reload the web page and its scripts.</p>
+</div>
+
+<h2 id="c6">6. Interface structure and saving rules</h2>
+<div class="card">
+<h3>6.1 Navigation</h3>
+<ul>
+<li><b>Header:</b> controller title and the three main tabs <b>Main</b>, <b>Settings</b>, <b>Help</b>.</li>
+<li><b>Main</b> has no sub-tabs: current time/day, readouts, set-temperature slider, Start/Stop.</li>
+<li><b>Settings</b> has eight sub-tabs: <b>General</b>, <b>Temperature</b>, <b>Time / NTP</b>, <b>Timers</b>, <b>WiFi</b>, <b>MQTT</b>, <b>SMS</b> [GSM], <b>Advanced</b>.</li>
+<li><b>Help</b> displays an in-device quick reference and the E-xx error table in the currently selected language.</li>
+</ul>
+<h3>6.2 When is a setting saved?</h3>
+<table>
+<tr><th>Behavior</th><th>Where it applies</th></tr>
+<tr><td><b>Automatic (immediately on change)</b></td><td>Language; Web password (when both fields match); heater control actions such as Set temperature, Temp difference, Gear, Temperature unit, operating modes, Clear error; Manual time after pressing <b>Set</b>; Time from this device; NTP server / UTC offset / auto-DST checkbox; 12-hour time checkbox; timer edits are kept on screen until <b>Save</b> is pressed.</td></tr>
+<tr><td><b>Explicit Save button</b></td><td><b>Save</b> (whole weekly timer grid), <b>Save &amp; reboot</b> (WiFi), <b>Save MQTT</b>, <b>Save SMS</b> (contacts, commands, reply templates, credit settings).</td></tr>
+<tr><td><b>Action buttons (not settings)</b></td><td>Start, Stop, Ventilation ON/OFF, Manual pump ON/OFF, Clear error, Query, Check credit, Read inbox, Delete SIM messages, Clear log, Run diagnostic, Reinit modem, Test (SMS), Sync now from NTP.</td></tr>
+</table>
+<p class="note info small">If you edit WiFi, MQTT or SMS fields and leave the page without pressing its Save button, those edits are discarded. All saved settings are stored in the ESP32-C3's NVS memory and survive power cycles.</p>
+</div>
+
+<h2 id="c7">7. Main page – complete reference</h2>
+<div class="card">
+<h3>7.1 Clock card</h3>
+<table>
+<tr><th>Field</th><th>Explanation</th></tr>
+<tr><td><b>Current time</b></td><td>ESP clock in <code>dd.mm.yyyy hh:mm:ss</code> format, displayed in 24-hour or 12-hour AM/PM format according to <b>Settings → Timers → 12-hour time (AM/PM)</b>. This is the time used by the timers.</td></tr>
+<tr><td><b>Day</b></td><td>Current day of week (Mon … Sun) used to pick the active column/row of the timer schedule.</td></tr>
+</table>
+
+<h3>7.2 Status cards</h3>
+<table>
+<tr><th>Field</th><th>Explanation</th></tr>
+<tr><td><b>Actual state</b></td><td>Current heater operating mode decoded from status: <i>Start / initialization</i>, <i>Ignition</i>, <i>Constant temperature</i>, <i>Manual</i>, <i>Fuel burn-out</i>, <i>Standby</i>, <i>Error</i>, <i>Manual pump</i>, <i>Ventilation</i>, <i>Start-stop</i>. "Standby" is the normal idle state.</td></tr>
+<tr><td><b>Voltage</b></td><td>Heater supply voltage in volts. A substantial drop during glow plug heating may cause E-01.</td></tr>
+<tr><td><b>Ambient temp</b></td><td>Ambient / intake-side temperature measured by the heater's sensor.</td></tr>
+<tr><td><b>Burner temp</b></td><td>Burner / heat-exchanger shell temperature. Rises during burning; overheating triggers E-05.</td></tr>
+<tr><td><b>Error</b></td><td>Error code (e.g. <code>E-01</code>) with a short description, or "No error". See chapter 17 for the full table.</td></tr>
+</table>
+
+<h3>7.3 Controls</h3>
+<table>
+<tr><th>Control</th><th>Explanation</th></tr>
+<tr><td><b>Set temperature</b> (slider)</td><td>Range <b>0–35 °C</b> or <b>32–95 °F</b> depending on the heater's temperature unit; the min/max badges show the current range. Moving the slider sends the new target temperature automatically. The slider initially mirrors the target temperature reported by the heater's status frame; while you are editing it, incoming status does not overwrite your change, and once the heater confirms the new value the display locks onto it.</td></tr>
+<tr><td><b>Start</b></td><td>Sends the Start command to the heater and begins real ignition. If a timer Start did not get a response, the controller retries up to twice, a couple of seconds apart.</td></tr>
+<tr><td><b>Stop</b></td><td>Sends the Stop command, ending operation and returning to standby. The fan may keep running briefly to cool down the unit.</td></tr>
+</table>
+</div>
+
+<h2 id="c8">8. Settings → General – complete reference</h2>
+<div class="card">
+<h3>8.1 Language</h3>
+<p>Two buttons: <b>Čeština (CZ)</b> and <b>English (EN)</b>. Pressing one switches all labels, notes, placeholders, Help content and built-in error descriptions immediately and stores the choice in the controller. Factory default: Czech.</p>
+
+<h3>8.2 Diagnostic readings</h3>
+<table>
+<tr><th>Card</th><th>Explanation</th></tr>
+<tr><td><b>Fan/RPM</b></td><td>Fan speed / revolutions reported by the heater.</td></tr>
+<tr><td><b>Pump</b></td><td>Fuel pump reading from the heater status.</td></tr>
+<tr><td><b>Ignition</b></td><td>Glow plug / ignition reading from the heater status.</td></tr>
+<tr><td><b>WiFi signal</b></td><td>Signal bars and dBm for the home (STA) WiFi connection, or AP indicator when not connected to a router.</td></tr>
+<tr><td><b>Status age (s)</b></td><td>Seconds since the last valid status frame. A few seconds is normal; continuously growing means the heater is not sending status. It is also a useful diagnostic for wiring problems.</td></tr>
+</table>
+
+<h3>8.3 Basic control</h3>
+<p><b>Clear error</b> acknowledges a fault after you have fixed its cause. Clearing an error does not repair the underlying problem; if it persists, the fault will return.</p>
+
+<h3>8.4 Modes</h3>
+<table>
+<tr><th>Button</th><th>Behavior</th></tr>
+<tr><td><b>Auto</b></td><td>Heater's automatic operating mode.</td></tr>
+<tr><td><b>Manual</b></td><td>Manual operating mode (no automatic thermostat cycling).</td></tr>
+<tr><td><b>Start-stop</b></td><td>Thermostat mode: the heater can restart by itself when temperature drops below the setpoint minus <b>Temp difference</b>. Use <b>Stop</b> on Main for a full shutdown.</td></tr>
+</table>
+
+<h3>8.5 Other parameters</h3>
+<p><b>Gear</b> slider (1–10): fan power / speed level. Sent automatically when changed.</p>
+
+<h3>8.6 Web password</h3>
+<table>
+<tr><th>Field</th><th>Explanation</th></tr>
+<tr><td><b>User</b></td><td>Basic Auth username (default <code>Admin</code>, up to 32 characters).</td></tr>
+<tr><td><b>New password</b></td><td>New password, 4–63 characters.</td></tr>
+<tr><td><b>Repeat password</b></td><td>Enter the new password again. When both match, the credentials are saved automatically and your browser will ask for the new login on the next request.</td></tr>
+</table>
+<p class="note warn small">Write down the new username and password. If forgotten, the controller cannot be recovered without reflashing and clearing NVS.</p>
+</div>
+
+<h2 id="c9">9. Settings → Temperature – complete reference</h2>
+<div class="card">
+<table>
+<tr><th>Field</th><th>Explanation</th></tr>
+<tr><td><b>Set temperature</b></td><td>Numeric target temperature, <b>0–35 °C</b> or <b>32–95 °F</b>. Saves/sends automatically after editing. Stays in sync with the value reported by the heater.</td></tr>
+<tr><td><b>Temp difference</b></td><td>Hysteresis in °C / °F for thermostat (Start-stop) mode: how far the temperature may fall below the setpoint before the heater restarts. Sent automatically.</td></tr>
+<tr><td><b>Temperature unit (°C / °F)</b></td><td>Drop-down switching the heater's display unit. Values are recalculated; timer temperatures are always entered in °C and converted when sent if the heater uses °F.</td></tr>
+</table>
+<p class="small">The small °C/°F indicator beside the numeric fields reflects the active unit. There is no separate Save button on this tab.</p>
+</div>
+
+<h2 id="c10">10. Settings → Time / NTP – complete reference</h2>
+<div class="card">
+<table>
+<tr><th>Field / button</th><th>Explanation</th></tr>
+<tr><td><b>Current time</b></td><td>Large display of the ESP clock in <code>dd.mm.yyyy hh:mm:ss</code> format. Timers and the heater display clock sync are based on this time.</td></tr>
+</table>
+<h3>Manual time</h3>
+<table>
+<tr><th>Field / button</th><th>Explanation</th></tr>
+<tr><td><b>Day</b></td><td>Day of week (Mon–Sun) for manual clock setting.</td></tr>
+<tr><td><b>Hour</b></td><td>Hour 0–23.</td></tr>
+<tr><td><b>Minute</b></td><td>Minute 0–59.</td></tr>
+<tr><td><b>Set</b></td><td>Applies the entered day/hour/minute to <b>both</b> the ESP clock and the heater internal clock. Nothing changes until you press this button. Afterwards, the controller keeps the heater clock synced to its own clock every minute.</td></tr>
+</table>
+<h3>Sync from this device</h3>
+<p><b>Set time from this device</b> reads your phone/PC browser time and sets both the ESP clock and the heater clock immediately. Make sure your phone/PC time and time zone are correct.</p>
+<h3>NTP synchronization</h3>
+<table>
+<tr><th>Field / button</th><th>Explanation</th></tr>
+<tr><td><b>NTP server</b></td><td>Time server hostname, default <code>pool.ntp.org</code>. Requires internet access through the home (STA) WiFi connection.</td></tr>
+<tr><td><b>UTC offset from NTP (auto DST)</b></td><td>When checked (default), time zone and daylight saving time are derived automatically from the NTP time (for Czechia: UTC+1 in winter, UTC+2 in summer). Recommended. Saves automatically.</td></tr>
+<tr><td><b>UTC offset (hours)</b></td><td>Fixed manual UTC offset (−12 … +14), used only when the auto-DST checkbox is unchecked. Saves automatically.</td></tr>
+<tr><td><b>Sync now from NTP</b></td><td>Forces an immediate NTP time sync and sets the heater clock from the resulting ESP time.</td></tr>
+</table>
+<div class="note small">Every minute the controller sends its current day/hour/minute to the heater so its display matches the web clock. This is a clock adjustment only; it never starts the heater. A manual change on the heater's own keypad is corrected within a minute.</div>
+</div>
+
+<h2 id="c11">11. Settings → Timers – complete reference</h2>
+<div class="card">
+<p>Timers live in the ESP32-C3 (stored in NVS), not in the heater. Each of the 7 days has <b>7 options</b>; each option has an enable checkbox, a time field, and (for options 1–6) a temperature field in <b>°C</b>.</p>
+<table>
+<tr><th>Element</th><th>Explanation</th></tr>
+<tr><td><b>12-hour time (AM/PM)</b></td><td>Display-only switch: changes how the current time and timer times are shown (e.g. <code>02:30 PM</code>). Saved times remain in 24-hour <code>HH:MM</code> format internally. Saves automatically.</td></tr>
+<tr><td><b>Enabled</b> (next to each day Mon–Sun)</td><td>Master switch for that day. An unchecked day runs none of its options. Days are dimmed when disabled.</td></tr>
+<tr><td><b>Option 1 – Start</b></td><td>Checkbox, time, temperature (°C). At the scheduled minute the controller sets the target temperature and starts the heater. If the heater does not report running (or report an error) on the first attempt, the Start command is retried up to twice, about 2.5 seconds apart. Leave unchecked if the heater should not start automatically.</td></tr>
+<tr><td><b>Options 2–6 – Temperature changes</b></td><td>Five independent setpoints per day: checkbox, time, temperature (°C). At each scheduled minute the controller sends that temperature to the heater without starting or stopping it.</td></tr>
+<tr><td><b>Option 7 – Off</b></td><td>Checkbox and time only. At the scheduled minute the controller sends the Stop command.</td></tr>
+<tr><td><b>Save</b></td><td>Stores the entire week's schedule in the controller's NVS. Edits are not permanent until you press <b>Save</b>.</td></tr>
+</table>
+<h3>Execution rules</h3>
+<ul>
+<li>Only the <b>ESP clock</b> and the current day of week decide which timers run. If the clock is wrong, timers fire at the wrong time.</li>
+<li>Timers are evaluated once per minute. If execution is delayed by <b>up to 10 minutes</b> (e.g. brief power cut or slow boot), the missed action is still caught up.</li>
+<li>Actions delayed by <b>more than 10 minutes</b> are skipped, so an old schedule is not suddenly executed after a long power outage.</li>
+<li>At boot and on date change, slots whose time is already in the past are marked as fired; they do not run retroactively.</li>
+<li>Temperature is always entered in °C in the timer grid; if the heater is set to °F, the controller converts it before sending.</li>
+<li>Retries of the Start command are bounded (at most two extra attempts) to avoid endless ignition attempts.</li>
+</ul>
+<h3>Example: weekday heating schedule</h3>
+<p>Monday enabled; option 1 <code>06:00, 21 °C</code> (sets 21 °C and starts the heater); option 4 <code>09:00, 18 °C</code> (lowers to 18 °C); option 7 <code>22:00</code> (stops the heater). Repeat for Tuesday–Friday, press <b>Save</b>, and keep the ESP clock synchronized via NTP.</p>
+</div>
+
+<h2 id="c12">12. Settings → WiFi – complete reference</h2>
+<div class="card">
+<table>
+<tr><th>Field / button</th><th>Explanation</th></tr>
+<tr><td><b>Mode</b></td><td><b>Access Point (AP)</b> = own WiFi only. <b>Client (STA)</b> = controller also connects to your home network; the own AP <code>heater-XXXXXX</code> <b>always remains on</b> as a fallback. Client (STA) is recommended and required for NTP and MQTT.</td></tr>
+<tr><td><b>STA SSID</b></td><td>Name of the home WiFi network (2.4 GHz; ESP32-C3 does not support 5 GHz).</td></tr>
+<tr><td><b>Scan</b></td><td>Scans nearby networks and offers them in the SSID drop-down list and results panel.</td></tr>
+<tr><td><b>STA password</b></td><td>Home WiFi password. Use the eye button to show/hide it. Leave <b>blank</b> to keep the previously saved password.</td></tr>
+<tr><td><b>Hostname</b></td><td>Network name of the device (default <code>heater-ctrl</code>); also reachable as <code>http://&lt;hostname&gt;.local</code> via mDNS on compatible networks.</td></tr>
+<tr><td><b>STA IP</b></td><td>Read-only: controller's current IP on the home network, or "not connected".</td></tr>
+<tr><td><b>IP address</b></td><td><b>Automatic (DHCP)</b> (default, recommended) or <b>Static</b>, which reveals the four static fields below.</td></tr>
+<tr><td><b>IP / Gateway / Mask / DNS</b></td><td>Static network configuration; shown only when <b>Static</b> is selected. Make sure the IP is outside your router's DHCP pool.</td></tr>
+<tr><td><b>Save &amp; reboot</b></td><td>Saves WiFi settings to NVS and restarts the controller so it can connect. Your computer's WiFi settings are never modified.</td></tr>
+</table>
+<p class="note info small">If you change WiFi settings incorrectly and lose access via the home IP, reconnect your phone/PC to <code>heater-XXXXXX</code> and open <code>http://192.168.4.1</code> to fix them.</p>
+</div>
+
+<h2 id="c13">13. Settings → MQTT – complete reference</h2>
+<div class="card">
+<p>MQTT is <b>publish-only</b>: the controller publishes its status and availability for dashboards such as Home Assistant. Sending commands to the heater over MQTT is not supported in this version.</p>
+<table>
+<tr><th>Field / button</th><th>Explanation</th></tr>
+<tr><td><b>Enable</b></td><td>Checkbox turning MQTT publishing on/off.</td></tr>
+<tr><td><b>Host</b></td><td>Broker hostname or IP address (e.g. <code>192.168.1.10</code>).</td></tr>
+<tr><td><b>Port</b></td><td>Broker port, usually <code>1883</code> (1–65535).</td></tr>
+<tr><td><b>User</b></td><td>Broker username, if authentication is required.</td></tr>
+<tr><td><b>Password</b></td><td>Broker password; eye button toggles visibility.</td></tr>
+<tr><td><b>Topic base</b></td><td>Prefix for published messages (default <code>heater/pmag8m6</code>). Retained state is published to <code>&lt;topic&gt;/state</code>; availability to <code>&lt;topic&gt;/availability</code>.</td></tr>
+<tr><td><b>Save MQTT</b></td><td>Saves all MQTT settings to NVS.</td></tr>
+<tr><td><b>MQTT</b> status badge</td><td>Shows whether the controller is connected to the broker.</td></tr>
+</table>
+<p class="small">MQTT requires an active home WiFi (STA) connection with access to the broker.</p>
+</div>
+
+<h2 id="c14">14. Settings → SMS / GSM – complete reference <span class="tag">GSM</span></h2>
+<div class="card">
+<p class="note">SMS commands work only from <b>enabled phone numbers</b> and only for actions allowed for that number. Without an enabled contact, the controller sends nothing. The SIM800L uses UCS2 text encoding so Czech diacritics in SMS replies are preserved.</p>
+
+<h3>14.1 Status badges</h3>
+<ul>
+<li><b>GSM</b>: "connected" / "not connected" – modem readiness and network registration.</li>
+<li><b>Last SMS</b>: identifier of the most recently processed SMS, if any.</li>
+</ul>
+
+<h3>14.2 GSM diagnostics</h3>
+<table>
+<tr><th>Button</th><th>Explanation</th></tr>
+<tr><td><b>Run diagnostic</b></td><td>Runs AT checks on the SIM800L: module identification, IMEI, SIM readiness, signal strength, network registration, operator, and SMS format. Output appears in the AT log below the buttons. Do not send an SMS while the test is running.</td></tr>
+<tr><td><b>Reinit modem</b></td><td>Re-initializes the modem (useful after changing SIM cards or if registration fails).</td></tr>
+</table>
+<p>The controller continuously monitors modem health: if the modem stops responding, reports a SIM error, or is not registered on the network, it automatically re-initializes it after <b>30 seconds</b>.</p>
+
+<h3>14.3 Allowed phones (10 slots)</h3>
+<p>Ten numbered rows, each with:</p>
+<table>
+<tr><th>Field</th><th>Explanation</th></tr>
+<tr><td><b>Phone</b></td><td>Phone number (2+ characters; accepts <code>*</code> and <code>#</code> for short codes). Usually in international format, e.g. <code>+420...</code>.</td></tr>
+<tr><td><b>Enabled</b></td><td>Master switch for this number. Unchecked rows are ignored.</td></tr>
+<tr><td><b>Start reply</b></td><td>Allow this number to send the Start command and receive status/error replies about starting.</td></tr>
+<tr><td><b>Stop reply</b></td><td>Allow the Stop command.</td></tr>
+<tr><td><b>Set reply</b></td><td>Allow temperature setting commands and receive their confirmation.</td></tr>
+<tr><td><b>Error reply</b></td><td>Send this contact automatic error notifications.</td></tr>
+<tr><td><b>Test</b></td><td>Sends a test SMS to the entered number so you can confirm replies actually arrive. The result is shown in the action output box.</td></tr>
+</table>
+<p>All contact, command, template and credit settings are saved with <b>Save SMS</b> at the bottom of the page.</p>
+
+<h3>14.4 Incoming SMS commands</h3>
+<table>
+<tr><th>Purpose</th><th>Default word</th><th>Example and behavior</th></tr>
+<tr><td>Start</td><td><code>start</code></td><td>Starts the heater and sends the Start reply. The controller then verifies for <b>12 seconds</b> that the heater actually started; if it reports an error or fails to start, the requester also receives the <b>Error reply</b> containing the error details.</td></tr>
+<tr><td>Stop</td><td><code>stop</code></td><td>Stops the heater and sends the Stop reply.</td></tr>
+<tr><td>Status</td><td><code>status</code></td><td>Replies with the current heater status. An empty <b>Status reply</b> template produces an automatic status message.</td></tr>
+<tr><td>Set temperature</td><td><code>set</code> or <code>Teplota</code></td><td><code>Teplota 22</code>, <code>Teplota22</code>, <code>set 22c</code>, <code>set 72f</code> – sets temperature in °C (<code>c</code>) or °F (<code>f</code>) and replies with the temperature confirmed by the heater. The bare word <code>Teplota</code> (no number) returns the current status instead. Accepted range: 0–35 °C / 32–95 °F.</td></tr>
+<tr><td>Clear error</td><td><code>restart</code> (also <code>clear</code>)</td><td>Acknowledges the heater error and sends the Clear error reply.</td></tr>
+<tr><td>Credit</td><td><code>credit</code></td><td>Replies with the last stored credit result and starts a fresh credit check in the background.</td></tr>
+<tr><td>Delete SMS</td><td><code>delete</code></td><td>Deletes messages stored on the SIM card and sends the Delete reply.</td></tr>
+<tr><td>Unknown command</td><td>—</td><td>Sends the Unknown command reply (if configured).</td></tr>
+</table>
+<p>Command matching is case-insensitive and works whether or not diacritics are used. The word <code>Teplota</code> is accepted regardless of the interface language.</p>
+
+<h3>14.5 Custom command words</h3>
+<p>Seven fields override the default command words (empty = default): <b>Start command</b>, <b>Stop command</b>, <b>Status command</b>, <b>Set command</b>, <b>Delete command</b>, <b>Credit command</b>, <b>Clear error command</b>. The custom Set command also accepts the <code>22c</code>/<code>72f</code> suffixes.</p>
+
+<h3>14.6 SMS reply templates</h3>
+<p>Nine fields (max. 160 characters each) let you customize outgoing replies: <b>Start reply</b>, <b>Stop reply</b>, <b>Set reply</b>, <b>Error reply</b>, <b>Status reply</b>, <b>Delete reply</b>, <b>Credit reply</b>, <b>Clear error reply</b>, <b>Unknown command reply</b>. An empty <b>Status reply</b> generates an automatic status message. Default placeholders include <code>Credit: {credit}</code> and <code>Error cleared</code>.</p>
+<p><b>Placeholders</b> (replaced with live values in any template):</p>
+<table>
+<tr><th>Placeholder</th><th>Replaced with</th></tr>
+<tr><td><code>{result}</code></td><td>Temperature confirmed by the heater after a Set command</td></tr>
+<tr><td><code>{state}</code></td><td>ON / OFF state</td></tr>
+<tr><td><code>{mode}</code></td><td>Current heater mode name</td></tr>
+<tr><td><code>{voltage}</code></td><td>Heater supply voltage</td></tr>
+<tr><td><code>{setTemp}</code></td><td>Current set temperature</td></tr>
+<tr><td><code>{ambientTemp}</code></td><td>Ambient temperature</td></tr>
+<tr><td><code>{heaterTemp}</code></td><td>Burner temperature</td></tr>
+<tr><td><code>{intakeTemp}</code> / <code>{outletTemp}</code></td><td>Intake / outlet temperatures</td></tr>
+<tr><td><code>{tempUnit}</code></td><td>Active temperature unit (°C / °F)</td></tr>
+<tr><td><code>{errName}</code> / <code>{errCode}</code></td><td>Error name and error code</td></tr>
+<tr><td><code>{error}</code></td><td>Detailed error information (used by Error reply)</td></tr>
+<tr><td><code>{credit}</code></td><td>Last detected credit result</td></tr>
+<tr><td><code>{creditCode}</code> / <code>{creditMsg}</code></td><td>Credit check response code / message text</td></tr>
+<tr><td><code>{start}</code> <code>{stop}</code> <code>{status}</code> <code>{set}</code> <code>{delete}</code></td><td>The currently configured command words (useful in help/status templates)</td></tr>
+</table>
+<p class="small">Use <code>c/f</code> (not a vertical bar) when writing temperature units inside SMS templates, so the template parser keeps the whole text intact.</p>
+
+<h3>14.7 Credit check</h3>
+<table>
+<tr><th>Setting</th><th>Explanation</th></tr>
+<tr><td><b>Credit check mode</b></td><td><b>USSD code</b> (dial a USSD string such as <code>*101*{phone}#</code>; <code>{phone}</code> is replaced with the first enabled phone number), <b>SMS message</b> (send a text to the operator's short code), or <b>Disabled</b> (hides credit fields).</td></tr>
+<tr><td><b>USSD code</b> / <b>SMS message</b></td><td>Label and input field change according to the selected mode.</td></tr>
+<tr><td><b>Credit SMS number</b></td><td>Shown in SMS mode: operator number receiving the credit request (accepts <code>*</code> and <code>#</code>).</td></tr>
+<tr><td><b>Check credit</b></td><td>Runs a credit check immediately; the response is stored as <code>{credit}</code> for future SMS replies.</td></tr>
+</table>
+
+<h3>14.8 Message management and log</h3>
+<ul>
+<li><b>Read inbox</b> – reads incoming SMS messages currently on the SIM card.</li>
+<li><b>Delete SIM messages</b> – deletes messages from SIM memory (also triggered by SMS command <code>delete</code>).</li>
+<li><b>Clear log</b> – clears the received SMS log in the web page.</li>
+<li><b>Received SMS log (last 50)</b> – automatically refreshed list of the last 50 processed SMS messages with timestamps; useful for verifying command delivery and permissions.</li>
+<li><b>Action output</b> – shows the result of Test, Check credit, Read inbox, Delete SIM messages and diagnostics.</li>
+</ul>
+</div>
+
+<h2 id="c15">15. Settings → Advanced – complete reference</h2>
+<div class="card warn">
+<p><b>For experienced users only.</b> Several buttons directly operate the fan or fuel pump. Keep the heater installed and vented when using them.</p>
+
+<h3>15.1 Advanced readings</h3>
+<table>
+<tr><th>Card</th><th>Explanation</th></tr>
+<tr><td><b>Altitude</b></td><td>Altitude value reported by the heater controller.</td></tr>
+<tr><td><b>Intake temp</b></td><td>Intake air temperature.</td></tr>
+<tr><td><b>Outlet temp</b></td><td>Outlet / hot-air temperature.</td></tr>
+<tr><td><b>Machine raw</b></td><td>Raw machine-status byte from the status report (diagnostic).</td></tr>
+<tr><td><b>Run raw</b></td><td>Raw run-status byte from the status report (diagnostic).</td></tr>
+<tr><td><b>Type ID</b></td><td>Heater type identifier reported by the controller.</td></tr>
+<tr><td><b>Seq</b></td><td>Sequence number of the status report.</td></tr>
+<tr><td><b>Config bytes</b></td><td>Configuration bytes from the status report (diagnostic).</td></tr>
+<tr><td><b>Raw status frame</b></td><td>Hexadecimal dump of the last complete status report (diagnostic).</td></tr>
+<tr><td><b>Status bytes after F2</b></td><td>Hexadecimal dump of the payload of the status report (diagnostic).</td></tr>
+</table>
+
+<h3>15.2 Advanced control</h3>
+<table>
+<tr><th>Button</th><th>What it does</th></tr>
+<tr><td><b>Ventilation ON</b></td><td>Runs the fan only, without ignition.</td></tr>
+<tr><td><b>Ventilation OFF</b></td><td>Stops ventilation.</td></tr>
+<tr><td><b>UART OFF</b></td><td>Sends the stop command (same effect as <b>Stop</b> on Main).</td></tr>
+<tr><td><b>Query</b></td><td>Requests an immediate status report from the heater.</td></tr>
+</table>
+
+<h3>15.3 OTA update</h3>
+<p><b>Open OTA update</b> opens <code>/update</code>, where you can upload a new <code>.bin</code> firmware image for this ESP32-C3. Keep the heater off/standby and never remove power during the upload. The <b>idle / updating</b> badge shows progress. After the update, press <kbd>Ctrl</kbd>+<kbd>F5</kbd> in your browser.</p>
+
+<h3>15.4 Pump / advanced</h3>
+<table>
+<tr><th>Field / button</th><th>What it does</th></tr>
+<tr><td><b>Seconds</b></td><td>Duration for manual pump operation, <b>20–120</b> seconds (default 20).</td></tr>
+<tr><td><b>Manual pump ON</b></td><td>Runs the fuel pump for the chosen duration. The pump can move fuel – use only when bleeding the fuel line or diagnosing fuel delivery.</td></tr>
+<tr><td><b>Pump OFF</b></td><td>Stops the manual pump.</td></tr>
+<tr><td><b>Auto-report</b></td><td>Service command requesting automatic status reporting from the heater.</td></tr>
+<tr><td><b>CMD_OK</b></td><td>Service acknowledgement command.</td></tr>
+<tr><td><b>RF pair</b></td><td>Service command for RF remote pairing.</td></tr>
+</table>
+</div>
+
+<h2 id="c16">16. Help page</h2>
+<div class="card">
+<p>The <b>Help</b> tab contains a built-in summary of Main, General, Temperature, Time/NTP, Timers, WiFi, MQTT, Advanced and (in the GSM variant) SMS controls, plus the full manufacturer E-xx error table. Its content switches between Czech and English together with the interface language; the manufacturer's diagnostic descriptions are kept in their original Czech wording inside the device.</p>
+<p class="small">Use <b>Settings → General → Language</b> to switch between CZ and EN. Help also notes that the built-in manual and this web page are refreshed with <kbd>Ctrl</kbd>+<kbd>F5</kbd> after a firmware update.</p>
+</div>
+
+<h2 id="c17">17. Error codes E-01 … E-10</h2>
+<div class="card">
+<p>These codes are generated by the heater itself and shown both on its LCD display and in the controller's <b>Error</b> field / SMS error replies.</p>
+<table><thead><tr><th>Code</th><th>Fault</th><th>Most common cause and exact user remedy</th></tr></thead><tbody>
+<tr><td><b>E-01</b></td><td>Undervoltage</td><td>Voltage dropped during glow plug heating (10–13 A) below the threshold (10.5 V on 12 V / 21 V on 24 V systems). Recharge the battery; connect wires directly to battery terminals through a 20 A fuse (not to the cigarette lighter socket); or use a 230 V mains power supply.</td></tr>
+<tr><td><b>E-02</b></td><td>Overvoltage</td><td>Voltage exceeded the permitted limit (e.g. a 12 V heater connected to a 24 V truck or a pulse charger in Boost/Recond mode). Disconnect immediately and connect to the correct 12 V / 24 V DC source.</td></tr>
+<tr><td><b>E-03</b></td><td>Glow plug fault</td><td>Loose connector of the ceramic glow plug on the ECU, or a broken/shorted plug. With the heater switched off and cold, check the plug connector.</td></tr>
+<tr><td><b>E-04</b></td><td>Fuel pump fault</td><td>Unseated or oxidized 2-pin connector of the metering pump, broken wire, or plunger blocked by dirt. Check the pump connector and the cleanliness of the diesel fuel.</td></tr>
+<tr><td><b>E-05</b></td><td>Combustion chamber overheating (&gt; 270 °C)</td><td>Blocked rear fan intake grille, heater pressed against a wall, or pinched/closed hot-air hose. Restore free airflow and let the unit cool down for 15 minutes.</td></tr>
+<tr><td><b>E-06</b></td><td>Blower motor fault</td><td>Foreign object rubbing against the fan blades or a faulty Hall speed sensor. With the heater off, check through the rear grille that the impeller rotates freely.</td></tr>
+<tr><td><b>E-07</b></td><td>LCD communication error</td><td>Loose 3-pin connector of the cable between the LCD panel and the ECU. Check that the connector is properly seated.</td></tr>
+<tr><td><b>E-08</b></td><td>Flame-out / ignition failure</td><td>1) Empty tank or air in the fuel line → refill diesel and run manual bleeding (H-ON). 2) Summer diesel gelled in freezing weather → use winter-grade diesel. 3) Exhaust or air intake blocked by snow or leaves.</td></tr>
+<tr><td><b>E-09</b></td><td>Temperature sensor fault</td><td>Loose connector or broken wire of the combined temperature sensor on the aluminum heat exchanger body.</td></tr>
+<tr><td><b>E-10</b></td><td>Start failure (2 attempts)</td><td>Two consecutive unsuccessful ignition attempts (fuel not reaching the burner or carbon-clogged glow plug strainer). Bleed the fuel line, check the fuel filter and exhaust path.</td></tr>
+</tbody></table>
+<p class="note warn small">After fixing the cause, press <b>Settings → General → Clear error</b>. If the same error returns, stop using the heater and have it serviced.</p>
+</div>
+
+<h2 id="c18">18. UART communication – decoding frames and how it works</h2>
+<div class="card info">
+<p>This chapter is for users who want to understand <b>how the controller talks to the heater</b> and how to read the raw data shown in <b>Settings → Advanced</b> or in serial debug output. Normal operation never requires this – the web page decodes everything for you.</p>
+<p class="note warn small"><b>Caution:</b> Never send hand-crafted command frames to an installed heater. Start, Stop and manual-pump commands can ignite the burner or pump fuel. Use this information for diagnosis only, with the heater off/standby.</p>
+
+<h3>18.1 Physical layer and framing</h3>
+<ul>
+<li><b>Interface:</b> UART1 on the ESP32-C3 at <b>250000 baud, 8N1</b>, GPIO7 = TX (controller → heater), GPIO6 = RX (heater → controller), common GND. GPIO5 is unused.</li>
+<li><b>Frame start:</b> every frame begins with <code>0xAA</code>. Command frames sent by the controller are <b>8 bytes total</b>: 6 payload bytes + 2 CRC bytes.</li>
+<li><b>Frame separation:</b> the heater protocol is <b>time-gap based</b> – there is no length field. The controller treats an idle gap of more than <b>2 ms</b> with no incoming bytes as the end of a status frame. That is why a <b>120 ms gap</b> is inserted after each transmitted command frame (the heater's own main loop needs time to process a frame before the next one arrives).</li>
+<li><b>CRC:</b> <b>CRC-16/XMODEM</b> (polynomial <code>0x1021</code>, initial value <code>0x0000</code>, no reflection, no final XOR), computed over all payload bytes and appended <b>big-endian</b> (high byte first, low byte second). Status frames are located by their <code>AA 09</code> prefix and <code>F2</code> marker plus the idle gap; the firmware does not reject a status frame on CRC mismatch, it decodes by structure.</li>
+</ul>
+
+<h3>18.2 Decoding a command frame</h3>
+<table>
+<tr><th>Byte</th><th>Meaning</th></tr>
+<tr><td>0</td><td><code>0xAA</code> – start of frame</td></tr>
+<tr><td>1</td><td><code>0x00</code> – address / reserved</td></tr>
+<tr><td>2</td><td>Function code: <code>0x61</code> = application command, <code>0x66</code> = short parameter set, <code>0x62</code> = manual fuel pump, <code>0x65</code> = query / auto-report</td></tr>
+<tr><td>3</td><td>Sub-command or parameter index</td></tr>
+<tr><td>4–5</td><td>Parameter bytes or a random value (for command frames)</td></tr>
+<tr><td>6–7</td><td>CRC-16/XMODEM high byte, low byte</td></tr>
+</table>
+<p><b>Worked CRC example:</b> payload <code>AA 00 61 01 D1 00</code> (Start command) → CRC <code>59 6A</code> → full frame <code>AA 00 61 01 D1 00 59 6A</code>. Another captured frame: <code>AA 00 66 03 61 39 DF 50</code> sets the heater clock (short parameter index 3, day/hour byte <code>0x61</code>, minute <code>0x39</code> = 57). You can verify either with any CRC-16/XMODEM calculator.</p>
+
+<h3>18.3 Command map (what each web/SMS button transmits)</h3>
+<table>
+<tr><th>Function / sub-command</th><th>Meaning</th><th>Triggered by</th></tr>
+<tr><td><code>0x61 / 0x01</code></td><td>Start / ignition</td><td><b>Start</b> on Main, SMS <code>start</code>, timer option 1 (with bounded retries)</td></tr>
+<tr><td><code>0x61 / 0x02</code></td><td>Stop / off</td><td><b>Stop</b>, <b>Ventilation OFF</b>, <b>Pump OFF</b>, <b>UART OFF</b>, SMS <code>stop</code>, timer option 7</td></tr>
+<tr><td><code>0x61 / 0x05</code></td><td>Clear error</td><td><b>Clear error</b>, SMS <code>restart</code> / <code>clear</code></td></tr>
+<tr><td><code>0x61 / 0x09</code></td><td>Ventilation ON</td><td><b>Ventilation ON</b></td></tr>
+<tr><td><code>0x61 / 0x06</code>, <code>0x07</code>, <code>0x0F</code></td><td>RF pairing, acknowledgement, firmware-success service command</td><td><b>RF pair</b>, <b>CMD_OK</b>, service use</td></tr>
+<tr><td><code>0x66 / 0</code></td><td>Operating mode: a=0 Auto, a=1 Manual, a=2 Start-stop</td><td><b>Auto / Manual / Start-stop</b></td></tr>
+<tr><td><code>0x66 / 1</code></td><td>Target temperature (a = unit 0 °C / 1 °F, b = value)</td><td><b>Set temperature</b> slider/field, SMS <code>set</code>/<code>Teplota</code>, timer options 1–6</td></tr>
+<tr><td><code>0x66 / 2</code></td><td>Gear / fan power 1–10</td><td><b>Gear</b> slider</td></tr>
+<tr><td><code>0x66 / 3</code></td><td>Heater clock (a = <code>(day&lt;&lt;5) | hour</code> with Mon=0…Sun=6, b = minute)</td><td>Every-minute clock sync, <b>Set</b>, <b>Set time from this device</b>, <b>Sync now from NTP</b></td></tr>
+<tr><td><code>0x66 / 4</code></td><td>Temperature difference / hysteresis (a = unit, b = value)</td><td><b>Temp difference</b></td></tr>
+<tr><td><code>0x62 / sec</code></td><td>Manual fuel pump for 20–120 seconds</td><td><b>Manual pump ON</b></td></tr>
+<tr><td><code>0x65</code></td><td>Status query / auto-report service command</td><td><b>Query</b>, <b>Auto-report</b></td></tr>
+</table>
+
+<h3>18.4 Decoding a status frame</h3>
+<p>The heater periodically sends a status frame beginning with <code>AA 09</code>, followed by <code>F2</code> and the status payload. Let <code>d[0]</code> be the first byte <b>after</b> <code>F2</code>. Multi-byte numbers are <b>little-endian</b> (low byte first); temperatures and voltage are divided by 10.</p>
+<table>
+<tr><th>Offset</th><th>Decoding</th><th>Displayed as</th></tr>
+<tr><td><code>d[0] &amp; 0x0F</code></td><td>Operating mode index 0–9</td><td><b>Actual state</b> (see table below)</td></tr>
+<tr><td><code>d[0]</code></td><td>Raw machine-status byte</td><td><b>Machine raw</b></td></tr>
+<tr><td><code>d[1]</code></td><td>Raw run-status byte; bit 4 (<code>(d[1]&gt;&gt;4)&amp;1</code>) = temperature unit (0 °C, 1 °F)</td><td><b>Run raw</b>; unit used for conversions</td></tr>
+<tr><td><code>le16(d+2) / 10</code></td><td>Supply voltage</td><td><b>Voltage</b> (V)</td></tr>
+<tr><td><code>le16(d+4)</code></td><td>Altitude</td><td><b>Altitude</b></td></tr>
+<tr><td><code>le16(d+6) / 10</code></td><td>Ambient temperature</td><td><b>Ambient temp</b></td></tr>
+<tr><td><code>le16(d+8) / 10</code></td><td>Burner / shell temperature</td><td><b>Burner temp</b></td></tr>
+<tr><td><code>le16(d+10)</code>, <code>le16(d+12)</code>, <code>le16(d+14)</code></td><td>Pump, ignition, fan raw readings</td><td><b>Pump</b>, <b>Ignition</b>, <b>Fan/RPM</b></td></tr>
+<tr><td><code>le16(d+16)</code>, <code>le16(d+18)</code></td><td>Intake and outlet raw temperatures</td><td><b>Intake temp</b>, <b>Outlet temp</b></td></tr>
+<tr><td><code>le16(d+20)</code></td><td>Error bitmask (0 = no error); bit 0=E-01, 1=E-02, 2=E-03, 3=E-04, 4=E-05, 5=E-06, 6=E-07, 7=E-08, 8=E-09, 9=E-10</td><td><b>Error</b> (with detail from <code>d[28]&amp;3</code>)</td></tr>
+<tr><td><code>d[22]</code></td><td>Heater type identifier</td><td><b>Type ID</b></td></tr>
+<tr><td><code>d[23] … (last 2 bytes)</code></td><td>Configuration bytes / remainder of frame</td><td><b>Config bytes</b>, <b>Status bytes after F2</b></td></tr>
+<tr><td><code>d[28] &amp; 3</code></td><td>Error sub-code refining E-03/E-04/E-06/E-07/E-10</td><td>Error suffix in SMS replies (e.g. E-06-2)</td></tr>
+<tr><td><code>d[32]</code>, <code>d[33]</code></td><td>Target gear and target temperature (present in longer frames)</td><td>Used to sync the <b>Set temperature</b> slider</td></tr>
+<tr><td>bytes 6–7 of <b>Raw status frame</b></td><td>Sequence number</td><td><b>Seq</b></td></tr>
+</table>
+<p><b>Mode values:</b> <code>0</code> = Start / initialization, <code>1</code> = Ignition, <code>2</code> = Constant temperature, <code>3</code> = Manual, <code>4</code> = Fuel burn-out, <code>5</code> = Standby, <code>6</code> = Error, <code>7</code> = Manual pump, <code>8</code> = Ventilation, <code>9</code> = Start-stop.</p>
+
+<h4>Worked decoding example (illustrative frame)</h4>
+<p>Consider the 41-byte status frame <code>AA 09 F2 05 00 8C 00 1E 00 96 00 0C 01 14 00 00 00 0A 00 8C 00 96 00 00 00 01 12 34 56 78 9A 00 00 00 00 01 17 00 00 E4 C2</code> (last two bytes are the CRC):</p>
+<ul>
+<li><code>d[0]=0x05</code> → mode 5 = <b>Standby</b>; <code>d[1]=0x00</code> → unit °C.</li>
+<li><code>d[2..3]=8C 00</code> → 0x008C = 140 → <b>14.0 V</b>; <code>d[4..5]=1E 00</code> → altitude <b>30</b>.</li>
+<li><code>d[6..7]=96 00</code> → 150 → <b>15.0 °C</b> ambient; <code>d[8..9]=0C 01</code> → 268 → <b>26.8 °C</b> burner.</li>
+<li><code>d[10..11]=14 00</code> → pump 20; <code>d[12..13]=00 00</code> → ignition 0; <code>d[14..15]=0A 00</code> → fan 10.</li>
+<li><code>d[16..17]=8C 00</code> → intake 140; <code>d[18..19]=96 00</code> → outlet 150; <code>d[20..21]=00 00</code> → <b>no error</b>; <code>d[22]=01</code> → Type ID 1.</li>
+<li><code>d[28]&amp;3=0</code> → no error sub-code; <code>d[32]=01</code> → target gear 1; <code>d[33]=0x17</code> → target temperature <b>23 °C</b>.</li>
+<li><b>Config bytes</b> = <code>12 34 56 78 9A 00 00 00 00 01 17 00 00</code>; <b>Seq</b> = bytes 6–7 of the raw frame = <code>00 1E</code>.</li>
+</ul>
+
+<h3>18.5 How the controller works internally</h3>
+<ol>
+<li><b>Status reception:</b> the main loop reads bytes from UART1 into a buffer, starting at <code>0xAA</code> and finishing after a &gt;2 ms idle gap. <code>printStatus()</code> finds <code>AA 09</code> and <code>F2</code>, decodes the offsets above and updates the status structure plus the <b>updatedMs</b> timestamp. <b>Status age (s)</b> = seconds since that timestamp. If a new error bit appears, enabled SMS contacts with the Error permission are notified.</li>
+<li><b>Web updates:</b> the browser polls <code>/api/status</code> every ~2 seconds. The JSON contains decoded values, formatted time, timer schedule, WiFi/MQTT/SMS status and diagnostics: <code>up</code> (uptime in seconds), <code>maxLoop</code> (longest main-loop iteration in ms), <code>lastTimer</code> (last executed or skipped timer event with timestamp, e.g. <code>d3 s1 01:32 START 33C @01:32</code>), and <code>lastCmd</code> (last transmitted frame in hex, or <code>none</code>).</li>
+<li><b>Command spacing:</b> every transmitted command frame is followed by a 120 ms gap; timer option 1 waits <b>1500 ms</b> between sending the target temperature and sending Start, so the heater's slower main loop can process the setpoint first.</li>
+<li><b>Timer evaluation:</b> once per second the controller converts the ESP clock to <code>YYYYMMDD</code> + day-of-week + minute-of-day. On boot or date change, slots already in the past are marked <code>fired</code> so they never fire retroactively. Each enabled, not-yet-fired slot is checked on the <b>first pass at or after</b> its scheduled minute (so a slow loop or NTP jump cannot skip the whole minute). If execution is delayed ≤10 minutes, it still runs; if &gt;10 minutes, it is logged as <code>SKIP</code>. Option 1 sends set temperature → 1500 ms → Start and, if the heater does not report running or an error, repeats Start up to twice at 2.5 s intervals (logged as <code>R1</code>/<code>R2</code> in <code>lastTimer</code>).</li>
+<li><b>Clock sync:</b> once per minute (seconds 30–39, intentionally away from the timer evaluation second) and immediately after any time change, the controller sends the current day/hour/minute to the heater. This only sets the heater's display clock; it never starts the heater.</li>
+<li><b>SMS verification:</b> after an SMS <code>start</code>, the controller arms a 12-second check. If the heater does not report running/fresh status or reports an error, the requester receives the configured <b>Error reply</b> with the error details. After an SMS temperature set, the controller reports the temperature actually confirmed by the heater.</li>
+<li><b>GSM supervision:</b> the modem is polled continuously; if it stops responding, reports a SIM error or loses network registration, it is automatically re-initialized after 30 seconds.</li>
+<li><b>Persistence:</b> user settings and the entire timer grid are stored in NVS and loaded at boot; firmware OTA updates do not erase them.</li>
+</ol>
+
+<h3>18.6 Tools for inspecting communication</h3>
+<ul>
+<li><b>Settings → Advanced:</b> <b>Raw status frame</b>, <b>Status bytes after F2</b>, <b>Config bytes</b>, <b>Seq</b>, <b>Machine raw</b>, <b>Run raw</b> show the decoded frame pieces live.</li>
+<li><b>USB serial debug:</b> send <code>d</code> in the serial monitor to toggle output. It prints <code>TX ...</code> frames, <code>STATUS ...</code> decoded fields and <code>TIMER ...</code> events.</li>
+<li><b>Web diagnostics:</b> <code>lastCmd</code> shows the last frame sent; <code>lastTimer</code> shows the last timer action/skip/retry; <code>maxLoop</code> reveals loop stalls; <code>up</code> shows uptime.</li>
+<li><b>CRC check:</b> compute CRC-16/XMODEM over the payload bytes (excluding the final 2 CRC bytes) and compare with the last two bytes in big-endian order.</li>
+</ul>
+</div>
+
+<h2 id="c19">19. Troubleshooting</h2>
+<div class="card">
+<h3>18.1 Cannot open the web interface at the home-network IP</h3>
+<ul>
+<li>Use <code>http://&lt;IP&gt;</code> – not <code>www.</code> and not HTTPS – and log in with <code>Admin / 12345678</code> (or your changed credentials).</li>
+<li>Use the always-on fallback AP: connect your phone/PC to <code>heater-XXXXXX</code> (password <code>heater1234</code>) and open <code>http://192.168.4.1</code>.</li>
+<li>In Client (STA) mode, look up the controller's IP in your router's DHCP client list (match the <b>Hostname</b>) or in the MQTT status; <code>http://&lt;hostname&gt;.local</code> may also work.</li>
+<li>If you changed the WiFi password or static IP incorrectly, reconnect to the fallback AP and correct <b>Settings → WiFi</b>, then press <b>Save &amp; reboot</b>.</li>
+</ul>
+
+<h3>18.2 Data does not update / Status age keeps growing</h3>
+<ul>
+<li><b>Status age (s)</b> counts seconds since the last valid status report from the heater. A rising value means status is not arriving.</li>
+<li>Verify the signal wires (GPIO7 TX, GPIO6 RX), common GND, and that the heater controller is powered; never use the red 5 V wire.</li>
+<li>If status does not recover, disconnect the controller from power for about <b>10 seconds</b> and reconnect it (restart). Keep the heater off/standby while doing so.</li>
+<li>Press <b>Settings → Advanced → Query</b> to request an immediate status report.</li>
+<li>Check <b>Settings → Advanced → Raw status frame</b>: if it never changes, the serial link is the problem.</li>
+</ul>
+
+<h3>18.3 Set temperature does not match the heater display</h3>
+<ul>
+<li>The controller initially reads the target temperature from the heater status and keeps its slider/numeric field synchronized with it.</li>
+<li>Changes you make are sent automatically; allow a few seconds for the heater to report the new confirmed value.</li>
+<li>If the heater uses °F while you enter °C, the controller converts the value; check <b>Settings → Temperature → Temperature unit</b>.</li>
+</ul>
+
+<h3>18.4 Timer does not start the heater or change the temperature</h3>
+<ul>
+<li>Check <b>Current time</b> and <b>Day</b> on <b>Main</b> (or Settings → Time / NTP). Timers use the ESP clock, and NTP requires an internet connection via STA.</li>
+<li>The day must have <b>Enabled</b> checked; the relevant option must be enabled and have a valid time (and temperature for options 1–6).</li>
+<li>Press <b>Save</b> at the bottom of the Timers tab – edits are not stored until saved.</li>
+<li>Option 1 sets the temperature and sends Start; leave it disabled if the heater should not start automatically.</li>
+<li>Remember the 10-minute catch-up window: older missed actions are intentionally skipped.</li>
+<li>If the temperature changes but the heater does not start, press <b>Start</b> once manually on <b>Main</b> and check the heater status (error code, voltage, sensors). Start retries in timers are limited to two extra attempts.</li>
+</ul>
+
+<h3>18.5 Heater display shows a different time from the web page</h3>
+<ul>
+<li>The controller syncs the heater clock once per minute and immediately after time changes; allow up to about a minute for correction.</li>
+<li>Set the ESP clock first (<b>Set time from this device</b> or NTP) so that both clocks are derived from the same source.</li>
+<li>Note that a manual change on the heater keypad is overwritten by the next minute's sync by design.</li>
+</ul>
+
+<h3>18.6 MQTT does not publish</h3>
+<ul>
+<li>Enable MQTT, fill in Host/Port (usually 1883), credentials if needed and Topic base, then press <b>Save MQTT</b>.</li>
+<li>Ensure the controller is connected to the home WiFi (STA IP is shown) and can reach the broker; check the <b>MQTT</b> status badge.</li>
+<li>Subscribe to <code>&lt;topic&gt;/state</code> and <code>&lt;topic&gt;/availability</code> on the broker.</li>
+</ul>
+
+<h3>18.7 SMS do not work <span class="tag">GSM</span></h3>
+<ul>
+<li>Run <b>Run diagnostic</b> and check SIM readiness, signal, network registration and operator. Ensure the SIM has credit and no PIN lock.</li>
+<li>Check the SIM800L power supply: transmit bursts require up to ~2 A; an undersized supply causes silent failures.</li>
+<li>Verify the sender number is listed in <b>Allowed phones</b> with <b>Enabled</b> and the appropriate action permission checked, then press <b>Save SMS</b>.</li>
+<li>Use <b>Test</b> next to the number and watch the <b>Received SMS log</b> and the action output.</li>
+<li>Check credit with <b>Check credit</b> (or an SMS <code>credit</code> command) and verify the USSD/SMS credit settings match your operator.</li>
+<li>If the modem loses registration, press <b>Reinit modem</b>; the controller also auto-reinitializes it after 30 seconds of error/no-network state.</li>
+</ul>
+</div>
+
+<h2 id="c20">20. Firmware updates, USB flashing and serial debug</h2>
+<div class="card">
+<h3>19.1 Web (OTA) update – recommended after first flash</h3>
+<ol>
+<li>Download/build the <code>.pio/build/esp32c3/firmware.bin</code> file for your variant.</li>
+<li>Keep the heater off/standby and do not disconnect power during the update.</li>
+<li>Log in to the controller web page (AP <code>http://192.168.4.1</code> or the STA IP) → <b>Settings → Advanced → Open OTA update</b> (or navigate directly to <code>/update</code>).</li>
+<li>Select the <code>.bin</code> file and start the upload; wait for completion and reboot.</li>
+<li>Press <kbd>Ctrl</kbd>+<kbd>F5</kbd> in the browser to reload the updated web app.</li>
+</ol>
+
+<h3>19.2 USB flashing with PlatformIO</h3>
+<pre><code>cd heater-PM-AG-8M6-mqtt        # or heater-PM-AG-8M6-mqtt-gsm
+pio run -e esp32c3
+pio run -e esp32c3 -t upload
+pio device monitor              # 115200 baud</code></pre>
+<p><code>platformio.ini</code> is configured for <code>esp32-c3-devkitm-1</code>, 160 MHz, USB CDC on boot, upload port <code>/dev/ttyACM0</code>, upload speed 460800. <code>serial_logger.py</code> is an optional helper for timestamped serial logging.</p>
+
+<h3>19.3 Serial debug output</h3>
+<p>Debug output on USB CDC is <b>off by default</b> (an open serial console can otherwise slow down the web loop). Send the single character <code>d</code> over the USB serial monitor to toggle debug output on/off.</p>
+</div>
+
+<h2 id="c21">21. Defaults, data storage, glossary and FAQ</h2>
+<div class="card">
+<h3>20.1 Factory defaults</h3>
+<table>
+<tr><th>Item</th><th>Default</th></tr>
+<tr><td>AP SSID</td><td><code>heater-XXXXXX</code> (six hex chars from the last 3 MAC bytes)</td></tr>
+<tr><td>AP password</td><td><code>heater1234</code></td></tr>
+<tr><td>AP address</td><td><code>http://192.168.4.1</code></td></tr>
+<tr><td>Web login</td><td><code>Admin</code> / <code>12345678</code></td></tr>
+<tr><td>Language</td><td>Czech (CZ); switchable to English (EN)</td></tr>
+<tr><td>WiFi mode</td><td>Access Point (AP); STA optional</td></tr>
+<tr><td>Hostname</td><td><code>heater-ctrl</code></td></tr>
+<tr><td>NTP server</td><td><code>pool.ntp.org</code></td></tr>
+<tr><td>Time zone</td><td>Automatic UTC offset from NTP with DST, UTC+1 base</td></tr>
+<tr><td>Time display</td><td>24-hour (<code>dd.mm.yyyy hh:mm:ss</code>)</td></tr>
+<tr><td>Timers</td><td>All days disabled, all slots empty</td></tr>
+<tr><td>MQTT</td><td>Disabled; port 1883; topic base <code>heater/pmag8m6</code></td></tr>
+<tr><td>SMS [GSM]</td><td>All 10 contacts disabled; default command words; credit check via USSD <code>*101*{phone}#</code></td></tr>
+</table>
+
+<h3>20.2 Where settings are stored</h3>
+<p>All configuration (language, web credentials, WiFi/STA settings, hostname, NTP/time zone, timers, MQTT settings, SMS contacts/commands/templates) is stored in the ESP32-C3's non-volatile <b>NVS</b> memory, separate from the firmware image. Updating firmware over OTA preserves these settings; erasing NVS or reflashing with "erase all" resets them to defaults.</p>
+
+<h3>20.3 Glossary</h3>
+<table>
+<tr><th>Term</th><th>Meaning</th></tr>
+<tr><td>AP (Access Point)</td><td>The controller's own WiFi network, always on, used for direct access at <code>192.168.4.1</code>.</td></tr>
+<tr><td>STA (Client / Station)</td><td>Controller connecting to your home WiFi router for internet/NTP/MQTT access.</td></tr>
+<tr><td>OTA (Over-the-Air)</td><td>Updating firmware through the web browser without a USB cable.</td></tr>
+<tr><td>NTP</td><td>Network time protocol used to obtain accurate time and automatic DST from the internet.</td></tr>
+<tr><td>NVS</td><td>Non-volatile storage inside the ESP32-C3 where settings survive power loss.</td></tr>
+<tr><td>Status age</td><td>Seconds since the last valid status report arrived from the heater.</td></tr>
+<tr><td>Hysteresis (Temp difference)</td><td>Deadband in thermostat (Start-stop) mode preventing rapid on/off cycling.</td></tr>
+<tr><td>USSD</td><td>Carrier code (e.g. <code>*101#</code>) used to query prepaid credit without sending an SMS.</td></tr>
+<tr><td>Placeholder</td><td>Token such as <code>{voltage}</code> in an SMS reply template, replaced with a live value when the message is sent.</td></tr>
+</table>
+
+<h3>20.4 Frequently asked questions</h3>
+<ul>
+<li><b>Does the controller start the heater by itself?</b> Only if you enable option 1 (Start) in the weekly timers, send an SMS <code>start</code>, or press <b>Start</b> yourself. The clock-sync message sent every minute never starts the heater.</li>
+<li><b>Do timers work without internet?</b> Yes. They run in the ESP and need only a correct ESP clock (set from your phone/PC once, or kept accurate by NTP when online).</li>
+<li><b>Why does the heater display time keep correcting itself?</b> By design, the controller syncs the heater clock to the web clock every minute so both show the same time.</li>
+<li><b>Can I control the heater via MQTT?</b> No. MQTT is publish-only in this version; use the web interface or SMS.</li>
+<li><b>Can I keep using the AP after joining home WiFi?</b> Yes, the AP <code>heater-XXXXXX</code> is always on as a fallback.</li>
+<li><b>Does connecting to the AP change my computer's WiFi?</b> No, it only joins your computer/phone to the controller temporarily.</li>
+<li><b>What happens if a timed action is missed during a power outage?</b> Actions delayed by up to 10 minutes are caught up; older missed actions are skipped.</li>
+<li><b>Where do I find the shorter quick guide?</b> See <code>User_manual_PM-AG-8M6_EN.html</code> in the same folder, or the <b>Help</b> tab directly on the device.</li>
+</ul>
+</div>
+
+<p class="small">This manual describes PM-AG-8M6 controller firmware for ESP32-C3 (WiFi/MQTT and WiFi/MQTT + GSM/SMS variants). Firmware and built-in web application are provided as-is; observe the heater manufacturer's safety instructions.</p>
+</main></body></html>
