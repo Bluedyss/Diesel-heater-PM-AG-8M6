@@ -50,8 +50,6 @@ After the first USB flash, subsequent updates can be uploaded through the web in
 - [Complete manual (EN)](manual/Complete_manual_PM-AG-8M6_EN.html) – every screen, field, button, setting, SMS command, placeholder, error code, UART protocol decoding and troubleshooting step explained.
 - [Home Assistant integration (EN)](HA_INTEGRATION.md) – MQTT broker setup, sensors, Lovelace dashboard and automations.
 
-For GitHub upload instructions see [`UPLOAD.md`](UPLOAD.md).
-
 ---
 
 All documentation in this repository is in English. Firmware sources retain their original comments and bilingual CZ/EN built-in Help.
