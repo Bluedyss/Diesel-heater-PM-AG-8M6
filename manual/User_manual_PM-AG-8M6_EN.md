@@ -20,6 +20,8 @@ Controller for the PM-AG-8M6 standalone diesel heater – web interface and SMS 
 5. Optionally connect the controller to your home network in **Settings → WiFi** and press **Save & reboot**.
 6. In **Settings → General**, optionally change the **Web password** or switch the language to **English (EN)**.
 
+> **Bluetooth note:** While the ESP32-C3 is connected to the heater's UART (TX/RX), the heater's Bluetooth is inactive and cannot be used (including the manufacturer's Bluetooth app). It becomes available again only after disconnecting the UART connection to the ESP32-C3.
+
 ### Default access
 
 **WiFi AP (SSID):** `heater-XXXXXX`<br> **WiFi password:** `heater1234`<br> **AP web address:** `http://192.168.4.1`<br> **Username:** `Admin`<br> **Web password:** `12345678`<br>

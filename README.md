@@ -31,6 +31,8 @@ Both variants include a bilingual **CZ / EN** web interface (English default on 
 - GPIO5 is not used.
 - GSM variant additionally: SIM800L **GPIO4 = RX**, **GPIO10 = TX**, **GPIO3 = RST** (separate modem power supply with common GND).
 
+> **Bluetooth:** While the ESP32-C3 is connected to the heater's UART (TX/RX), the heater's Bluetooth is inactive and cannot be used (including the manufacturer's Bluetooth app). Bluetooth becomes available again only after the UART connection to the ESP32-C3 is disconnected.
+
 > The heater must be installed and vented according to the manufacturer's instructions. The controller does not replace the heater's safety devices or supervision. Bench tests require an adequate power source (glow plug draws 10–13 A).
 
 ## Build and upload

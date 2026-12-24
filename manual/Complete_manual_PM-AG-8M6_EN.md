@@ -62,6 +62,8 @@ Sections and buttons marked `GSM` exist only in the GSM/SMS variant. Both varian
 
 Serial parameters used by the controller: **250000 baud, 8 data bits, no parity, 1 stop bit (8N1)**. The ESP continuously listens for status reports from the heater; control actions are sent only when you request them (or when a timer fires).
 
+> **Bluetooth is disabled while UART is connected:** As long as the ESP32-C3 is connected to the heater's UART (TX/RX), the heater's Bluetooth is inactive and unavailable (for example, the manufacturer's Bluetooth app cannot connect). Bluetooth works again only after disconnecting the UART connection to the ESP32-C3.
+
 ### 3.2 GSM/SMS variant – SIM800L `GSM`
 
 | ESP32-C3 pin | Function | Notes |
