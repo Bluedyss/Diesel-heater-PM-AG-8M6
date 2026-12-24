@@ -1,6 +1,6 @@
 # PM-AG-8M6 Heater Controller (ESP32-C3)
 
-<p align="center"><img src="images/photo_1_2026-12-24_03-16-42.jpg" alt="Main page of the PM-AG-8M6 controller web interface" width="420"></p>
+<p align="center"><img src="images/photo_2026-12-24_03-22-38.jpg" alt="Main page of the PM-AG-8M6 controller web interface" width="420"></p>
 
 Web controller for the PM-AG-8M6 standalone diesel heater. This repository contains two firmware variants and complete documentation in English.
 
