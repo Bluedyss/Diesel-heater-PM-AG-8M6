@@ -1,0 +1,204 @@
+# ESPHome example (NOT TESTED) for PM-AG-8M6 heater controller MQTT integration.
+# This file is a documentation/config template only. Adjust names/topics for your setup.
+# Requires an MQTT broker (e.g. Mosquitto) and the heater controller with MQTT enabled.
+#
+# Replace placeholders:
+#   <WIFI_SSID>, <WIFI_PASSWORD>
+#   <MQTT_BROKER_IP>, <MQTT_USER>, <MQTT_PASSWORD>
+#   <TOPIC_BASE> (default controller topic: heater/pmag8m6)
+
+substitutions:
+  topic_base: "<TOPIC_BASE>"   # example: heater/pmag8m6
+
+esphome:
+  name: pmag8m6-ha-bridge
+  friendly_name: PM-AG-8M6 HA Bridge
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+logger:
+api:
+ota:
+
+wifi:
+  ssid: "<WIFI_SSID>"
+  password: "<WIFI_PASSWORD>"
+  # Optional fallback AP for provisioning:
+  ap:
+    ssid: "pmag8m6-bridge-fallback"
+    password: "<FALLBACK_AP_PASSWORD>"
+
+mqtt:
+  broker: "<MQTT_BROKER_IP>"
+  username: "<MQTT_USER>"
+  password: "<MQTT_PASSWORD>"
+  # topic_prefix is for this ESPHome node's own telemetry; heater topics are absolute below.
+  topic_prefix: pmag8m6_ha_bridge
+
+# The heater controller publishes JSON to <TOPIC_BASE>/state, e.g.:
+# {"mode":5,"label":"Klidový","V":13.2,"T":25.0,"shell":20.1,"err":0,"err_plus":0,
+#  "fan":0,"pump":0,"ign":0,"aim":22,"gear":2,"unit":0,"run":0,"ago":1,
+#  "mqtt_ctrl":1,"temp_diff":5,"temp_diff_unit":0}
+
+sensor:
+  - platform: mqtt_subscribe
+    name: "Heater Voltage"
+    topic: "${topic_base}/state"
+    value_template: "{{ value_json.V }}"
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+
+  - platform: mqtt_subscribe
+    name: "Heater Ambient Temperature"
+    topic: "${topic_base}/state"
+    value_template: "{{ value_json.T }}"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+
+  - platform: mqtt_subscribe
+    name: "Heater Shell Temperature"
+    topic: "${topic_base}/state"
+    value_template: "{{ value_json.shell }}"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+
+  - platform: mqtt_subscribe
+    name: "Heater Target Temperature"
+    topic: "${topic_base}/state"
+    value_template: "{{ value_json.aim }}"
+    unit_of_measurement: "°C"
+
+  - platform: mqtt_subscribe
+    name: "Heater Gear"
+    topic: "${topic_base}/state"
+    value_template: "{{ value_json.gear }}"
+
+  - platform: mqtt_subscribe
+    name: "Heater Error Code"
+    topic: "${topic_base}/state"
+    value_template: "{{ value_json.err }}"
+
+  - platform: mqtt_subscribe
+    name: "Heater Status Age"
+    topic: "${topic_base}/state"
+    value_template: "{{ value_json.ago }}"
+    unit_of_measurement: "s"
+
+  - platform: mqtt_subscribe
+    name: "Heater Temp Difference"
+    topic: "${topic_base}/state"
+    value_template: "{{ value_json.temp_diff }}"
+    unit_of_measurement: "°C"
+
+text_sensor:
+  - platform: mqtt_subscribe
+    name: "Heater Mode"
+    topic: "${topic_base}/state"
+    value_template: "{{ value_json.label }}"
+
+  - platform: mqtt_subscribe
+    name: "Heater Command Ack"
+    topic: "${topic_base}/cmd_ack"
+
+binary_sensor:
+  - platform: mqtt_subscribe
+    name: "Heater Error"
+    topic: "${topic_base}/state"
+    value_template: "{{ 'ON' if (value_json.err | int(0)) != 0 else 'OFF' }}"
+    device_class: problem
+
+  - platform: mqtt_subscribe
+    name: "Heater MQTT Control Enabled"
+    topic: "${topic_base}/state"
+    value_template: "{{ 'ON' if (value_json.mqtt_ctrl | int(0)) == 1 else 'OFF' }}"
+
+# Commands (active when MQTT is enabled on the heater controller).
+# WARNING: "start" is a real ignition command.
+button:
+  - platform: template
+    name: "Heater Start"
+    icon: "mdi:fire"
+    on_press:
+      - mqtt.publish:
+          topic: "${topic_base}/cmd"
+          payload: "start"
+
+  - platform: template
+    name: "Heater Stop"
+    icon: "mdi:stop-circle"
+    on_press:
+      - mqtt.publish:
+          topic: "${topic_base}/cmd"
+          payload: "stop"
+
+  - platform: template
+    name: "Heater Clear Error"
+    icon: "mdi:alert-remove"
+    on_press:
+      - mqtt.publish:
+          topic: "${topic_base}/cmd"
+          payload: "clear"
+
+select:
+  - platform: template
+    name: "Heater Mode Select"
+    optimistic: true
+    options:
+      - "Auto"
+      - "Manual"
+      - "Start-stop"
+    set_action:
+      - mqtt.publish:
+          topic: "${topic_base}/cmd"
+          payload: !lambda |-
+            if (x == "Auto") return std::string("mode_auto");
+            if (x == "Manual") return std::string("mode_manual");
+            return std::string("mode_startstop");
+
+number:
+  - platform: template
+    name: "Heater Set Temperature"
+    min_value: 0
+    max_value: 35
+    step: 1
+    optimistic: true
+    unit_of_measurement: "°C"
+    mode: slider
+    set_action:
+      - mqtt.publish:
+          topic: "${topic_base}/cmd/set_temp"
+          payload: !lambda |-
+            char buf[8]; snprintf(buf, sizeof(buf), "%d", (int)x); return std::string(buf);
+
+  - platform: template
+    name: "Heater Set Gear"
+    min_value: 1
+    max_value: 10
+    step: 1
+    optimistic: true
+    mode: slider
+    set_action:
+      - mqtt.publish:
+          topic: "${topic_base}/cmd/set_gear"
+          payload: !lambda |-
+            char buf[8]; snprintf(buf, sizeof(buf), "%d", (int)x); return std::string(buf);
+
+  - platform: template
+    name: "Heater Set Temp Difference"
+    min_value: 0
+    max_value: 35
+    step: 1
+    optimistic: true
+    unit_of_measurement: "°C"
+    mode: slider
+    set_action:
+      - mqtt.publish:
+          topic: "${topic_base}/cmd/set_tempdiff"
+          payload: !lambda |-
+            char buf[8]; snprintf(buf, sizeof(buf), "%d", (int)x); return std::string(buf);

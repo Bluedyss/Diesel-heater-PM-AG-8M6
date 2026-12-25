@@ -10,6 +10,7 @@ Web controller for the PM-AG-8M6 standalone diesel heater. This repository conta
 | `heater-PM-AG-8M6-mqtt-gsm/` | WiFi + MQTT + GSM/SMS | Adds SIM800L: SMS commands, allowed phone numbers, reply templates, credit check, modem diagnostics. |
 | `manual/` | Documentation | `User_manual_PM-AG-8M6_EN.md` (quick user guide) and `Complete_manual_PM-AG-8M6_EN.md` (full field-by-field reference, including protocol decoding). |
 | `HA_INTEGRATION.md` | Guide | Step-by-step Home Assistant integration over MQTT (broker, entities, dashboard, automations). |
+| `esphome/` | ESPHome example | Example ESPHome MQTT config (not tested). |
 
 Both variants include a bilingual **CZ / EN** web interface (English default on first boot is Czech; switch to English in **Settings → General → Language**). The firmware source code and the built-in web app are unchanged; all repository documentation is in English.
 
