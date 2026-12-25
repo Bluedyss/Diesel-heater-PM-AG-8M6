@@ -43,6 +43,10 @@ static String mqttUser = "";
 static String mqttPass = "";
 static String mqttTopic = "heater/pmag8m6";
 static bool mqttEnabled = false;
+static bool mqttCtrl = false; // allow MQTT commands (default off for safety)
+static String mqttCmdLast = "";
+static uint8_t tempDiff = 5;
+static uint8_t tempDiffUnit = 0; // 0=C,1=F
 static int8_t tzOffsetHours = 1; // Manual UTC offset hours
 static bool tzAuto = true; // true = UTC offset + DST from NTP (Europe/Prague)
 static String ntpServer = "pool.ntp.org";
@@ -548,8 +552,9 @@ static const char* statusJson() {
     "\"ago\":%ld,\"lang\":%d,\"wifi\":%d,\"sta_conn\":%d,\"sta_ip\":\"%s\",\"sta_ssid\":\"%s\","
     "\"host\":\"%s\",\"ip_mode\":%d,\"ip_cfg\":\"%s\",\"gw\":\"%s\",\"mask\":\"%s\",\"dns\":\"%s\","
     "\"ssid\":\"%s\",\"ip\":\"192.168.4.1\",\"rssi\":%d,\"time\":\"%s\",\"timeFmt\":%d,\"time12\":\"%s\",\"dayIdx\":%d,\"tz\":%d,\"tzAuto\":%d,\"ntp\":\"%s\",\"timers\":%s,"
-    "\"mqen\":%d,\"mqhost\":\"%s\",\"mqport\":%u,\"mquser\":\"%s\",\"mqtopic\":\"%s\",\"mqconn\":%d,"
-    "\"up\":%lu,\"lastTimer\":\"%s\",\"maxLoop\":%lu,\"lastCmd\":\"%s\"}",
+    "\"mqen\":%d,\"mqctrl\":%d,\"mqhost\":\"%s\",\"mqport\":%u,\"mquser\":\"%s\",\"mqtopic\":\"%s\",\"mqconn\":%d,"
+    "\"temp_diff\":%u,\"temp_diff_unit\":%u,"
+    "\"up\":%lu,\"lastTimer\":\"%s\",\"maxLoop\":%lu,\"lastCmd\":\"%s\",\"lastMqttCmd\":\"%s\"}",
     st.mode, modeLabel(st.mode), st.machine, st.run,
     isnan(st.V) ? 0.0f : st.V, isnan(st.T) ? 0.0f : st.T, isnan(st.shell) ? 0.0f : st.shell,
     st.alt, st.pump, st.ign, st.fan, st.inT, st.outT, st.err, st.errPlus, st.type, st.seq,
@@ -559,8 +564,9 @@ static const char* statusJson() {
     staIpStr.c_str(), staGwStr.c_str(), staMaskStr.c_str(), staDnsStr.c_str(), apSsid.c_str(),
     rssi,
     timebuf, time12?1:0, timebuf12, dayIdx, effTz, tzAuto?1:0, ntpEsc.c_str(), timers.c_str(),
-    mqttEnabled?1:0, mqHostEsc.c_str(), (unsigned)mqttPort, mqUserEsc.c_str(), mqTopicEsc.c_str(), mqtt.connected()?1:0,
-    (unsigned long)(millis()/1000), lastTimerEvent, maxLoopMs, lastCmd);
+    mqttEnabled?1:0, mqttEnabled?1:0, mqHostEsc.c_str(), (unsigned)mqttPort, mqUserEsc.c_str(), mqTopicEsc.c_str(), mqtt.connected()?1:0,
+    (unsigned)tempDiff, (unsigned)tempDiffUnit,
+    (unsigned long)(millis()/1000), lastTimerEvent, maxLoopMs, lastCmd, mqttCmdLast.c_str());
   return buf;
 }
 
@@ -1002,7 +1008,7 @@ static void handleCmd() {
   else if (a == "auto_report") sendRawHex("AA006502141ED095");
   else if (a == "set_temp") shortPara(1, (uint8_t)server.arg("unit").toInt(), (uint8_t)server.arg("value").toInt());
   else if (a == "set_gear") shortPara(2, 0, (uint8_t)server.arg("value").toInt());
-  else if (a == "set_tempdiff") shortPara(4, (uint8_t)server.arg("unit").toInt(), (uint8_t)server.arg("value").toInt());
+  else if (a == "set_tempdiff") { tempDiffUnit = (uint8_t)server.arg("unit").toInt(); tempDiff = (uint8_t)server.arg("value").toInt(); prefs.putUChar("tdiff", tempDiff); prefs.putUChar("tdiffu", tempDiffUnit); shortPara(4, tempDiffUnit, tempDiff); }
   else if (a == "set_timer") { uint8_t dh = (uint8_t)server.arg("dayhour").toInt(), mn = (uint8_t)server.arg("minute").toInt(); shortPara(3, dh, mn); lastClockDayHour = dh; lastClockMin = mn; heaterClockSynced = true; }
   else if (a == "raw") {
     if (!sendRawHex(server.arg("hex"))) { server.send(400, "text/plain", "BAD_HEX"); return; }
@@ -1453,7 +1459,7 @@ fan:'Fan/RPM|Ventilátor/otáčky',pumpRaw:'Pump|Čerpadlo',ignition:'Ignition|Z
 subGeneral:'General|Obecné',subTemperature:'Temperature|Teplota',subWifi:'WiFi|WiFi',subAdvanced:'Advanced|Rozšířené',advancedReadings:'Advanced readings|Rozšířené odečty',advancedControl:'Advanced control|Rozšířené ovládání',otaTitle:'OTA update|OTA aktualizace',otaNote:'Upload firmware (.bin) for this ESP32-C3. Keep heater OFF/standby and do not power off during update.|Nahrajte firmware (.bin) pro tento ESP32-C3. Nechte topení vypnuté/pohotovost a během aktualizace nevypínejte napájení.',otaOpen:'Open OTA update|Otevřít OTA aktualizaci',rawFrame:'Raw status frame|Surový stavový rámec',statusBytes:'Status bytes after F2|Stavové bajty za F2',
 subTimers:'Timers|Časovače',heaterClockTitle:'Heater clock|Hodiny topení',hDay:'Day|Den',hHour:'Hour|Hodina',hMinute:'Minute|Minuta',setHeaterClock:'Set heater clock|Nastavit hodiny topení',heaterTimeNow:'Set time from this device|Nastavit čas z tohoto zařízení',heaterClockNote:'Sets the heater internal clock via UART. Does not change ESP time.|Nastaví interní hodiny topení přes UART. Nemění čas ESP.',timeTitle:'Time|Čas',ntpServer:'NTP server|NTP server',tz:'UTC offset (hours)|Posun UTC (hodiny)',tzAuto:'UTC offset from NTP (auto DST)|Posun UTC podle NTP (automaticky, vč. letního času)',saveTime:'Save NTP settings|Uložit NTP',setLocalTime:'Set ESP time from this device|Nastavit čas ESP z tohoto zařízení',espTime:'Current time|Aktuální čas',dayLabel:'Day|Den',heaterEspSame:'Heater + ESP|Topení + ESP',statusAgo:'Status age|Stáří stavu',reading:'Reading...|Načítání...',readFailed:'Read failed|Čtení selhalo',saving:'Saving...|Ukládání...',saved:'Saved|Uloženo',saveFailed:'Save failed|Uložení selhalo',manualTimeApplied:'Manual time applied|Ruční čas použit',ntpSaved:'NTP settings saved|Nastavení NTP uloženo',timeSetFromDevice:'Time set from device|Čas nastaven z tohoto zařízení',enabled:'Enabled|Zapnuto',timersTitle:'Timers|Časovače',tmOff:'Off|Vypnout',tmStart:'Start|Spustit',timersNote:'For each day you can enable 1 start time with target temperature (1st option sets the temperature and sends Start), 5 temperature changes (checkbox, time, target temperature °C) and 1 off time (7th option sends Stop). Saved in ESP after pressing Save.|Pro každý den lze nastavit 1 čas zapnutí s cílovou teplotou (1. možnost nastaví teplotu a odešle Start), 5 změn teploty (zaškrtnutí, čas, cílová teplota °C) a 1 čas vypnutí (7. možnost odešle Stop). Uloženo v ESP po stisknutí Uložit.',time12h:'12-hour time (AM/PM)|12hodinový čas (AM/PM)',timeFormatNote:'Applies to timer times and the current time.|Platí pro časy časovačů a aktuální čas.',tmDisabled:'Disabled|Vypnuto',tmOnce:'Once|Jednou',tmRepeat:'Repeat|Opakovat',save:'Save|Uložit',tmEnable:'Enabled|Zapnuto',passwordTitle:'Web password|Webové heslo',user:'User|Uživatel',newPass:'New password|Nové heslo',newPass2:'Repeat password|Zopakovat heslo',savePass:'Save password|Uložit heslo',passNote:'Default login: Admin / 12345678. Saves automatically when both password fields match.|Výchozí přihlášení: Admin / 12345678. Uloží se automaticky, když se obě hesla shodují.',
 subTime:'Time / NTP|Čas / NTP',subMqtt:'MQTT|MQTT',ntpSyncTitle:'NTP / auto sync|NTP / auto synchronizace',syncHeaterNtp:'Sync now from NTP|Synchronizovat nyní z NTP',wifiSignal:'WiFi signal|WiFi signál',
-mqttTitle:'MQTT|MQTT',mqttEnable:'Enable|Povolit',mqttHost:'Host|Host',mqttPort:'Port|Port',mqttUser:'User|Uživatel',mqttPass:'Password|Heslo',mqttTopic:'Topic base|Základ topicu',mqttSave:'Save MQTT|Uložit MQTT',mqttNote:'MQTT publishes status to <topic>/state and availability to <topic>/availability when ESP is connected to network.|MQTT publikuje stav do <topic>/state a dostupnost do <topic>/availability, když je ESP připojeno k síti.',mqttStatus:'MQTT|MQTT',no:'No|Ne',yes:'Yes|Ano',
+mqttTitle:'MQTT|MQTT',mqttEnable:'Enable|Povolit',mqttHost:'Host|Host',mqttPort:'Port|Port',mqttUser:'User|Uživatel',mqttPass:'Password|Heslo',mqttTopic:'Topic base|Základ topicu',mqttSave:'Save MQTT|Uložit MQTT',mqttNote:'MQTT publishes status to <topic>/state and availability to <topic>/availability. If control is enabled, the controller subscribes to <topic>/cmd (payload: start, stop, clear, vent_on, vent_off, mode_auto, mode_manual, mode_startstop, set_temp 22, set_gear 5, or JSON {"action":"start"}). Only enable control on a trusted broker.|MQTT publikuje stav do <topic>/state a dostupnost do <topic>/availability. Pokud je ovládání povoleno, ovladač odebírá <topic>/cmd (payload: start, stop, clear, vent_on, vent_off, mode_auto, mode_manual, mode_startstop, set_temp 22, set_gear 5 nebo JSON {"action":"start"}). Ovládání zapínejte jen na důvěryhodném brokeru.',mqttStatus:'MQTT|MQTT',no:'No|Ne',yes:'Yes|Ano',
 wifiTitle:'WiFi / hostname / IP|WiFi / hostname / IP',wifiMode:'Mode|Režim',wifiApOnly:'Access Point (AP)|Přístupový bod (AP)',wifiApSta:'Client (STA)|Klient (STA)',staSsid:'STA SSID|STA SSID',staPass:'STA password|STA heslo',staIp:'STA IP|IP STA',hostname:'Hostname|Hostname',ipMode:'IP address|IP adresa',ipDhcp:'Automatic (DHCP)|Automatická (DHCP)',ipStatic:'Static|Statická',ipAddr:'IP|IP',ipGw:'Gateway|Brána',ipMask:'Mask|Maska',ipDns:'DNS|DNS',wifiSave:'Save & reboot|Uložit a restartovat',scanWifi:'Scan|Hledat',scanning:'Scanning...|Vyhledávání...',scanDone:'Found networks|Nalezené sítě',scanFail:'Scan failed|Vyhledávání selhalo',noNetworks:'No networks found|Žádné sítě nenalezeny',wifiNote:'AP heater-XXXXXX stays on. STA is optional and saved in ESP. Leave password blank to keep the saved one. Hostname is also served as http://&lt;hostname&gt;.local. Your PC WiFi is not changed.|AP heater-XXXXXX zůstává zapnutý. STA je volitelná a uložená v ESP. Prázdné heslo ponechá uložené heslo. Hostname je dostupný také jako http://&lt;hostname&gt;.local. WiFi vašeho PC se nemění.',wifiCurrent:'Current|Aktuální',wifiSta:'Client (STA)|Klient (STA)',wifiAp:'Access Point (AP)|Přístupový bod (AP)',connected:'connected|připojeno',notConnected:'not connected|nepřipojeno',
 basicControl:'Basic control|Základní ovládání',ventOn:'Ventilation ON|Větrání ON',ventOff:'Ventilation OFF|Větrání OFF',query:'Query|Dotaz',clear:'Clear error|Vymazat chybu',
 modes:'Modes|Režimy',auto:'Auto|Auto',manual:'Manual|Manuál',startStop:'Start/stop|Start-stop',tempUnitTitle:'Temperature unit|Jednotka teploty',tempUnitNote:'Switches controller temperature unit and recalculates values.|Přepne jednotku teploty na řadiči a přepočítá hodnoty.',sliderNote:'Move the slider to set the target temperature (sent automatically).|Posuňte posuvník pro nastavení cílové teploty (odešle se automaticky).',
@@ -1667,7 +1673,7 @@ if(s.T!==undefined && s.T!==null && s.T!=='') set('T', fmtTemp(s.T));
 if(s.shell!==undefined && s.shell!==null && s.shell!=='') set('shell', fmtTemp(s.shell));
 if(s.in!==undefined && s.in!==null && s.in!=='' && Number(s.in)!==32760) set('in', fmtTemp(s.in));
 if(s.out!==undefined && s.out!==null && s.out!=='' && Number(s.out)!==32760) set('out', fmtTemp(s.out));
-set('sta_ip',s.sta_conn?(s.sta_ip||'–'):(tr('notConnected')));if(!wifiLoaded){document.getElementById('staMode').value=String(s.wifi||0);document.getElementById('staSsid').value=s.sta_ssid||'';document.getElementById('hostname').value=s.host||'heater-ctrl';document.getElementById('ipMode').value=String(s.ip_mode||0);document.getElementById('ipAddr').value=s.ip_cfg||'';document.getElementById('ipGw').value=s.gw||'';document.getElementById('ipMask').value=s.mask||'';document.getElementById('ipDns').value=s.dns||'';document.getElementById('ntpServer').value=s.ntp||'pool.ntp.org';document.getElementById('tzAuto').checked=(s.tzAuto===undefined)?true:!!Number(s.tzAuto);document.getElementById('tzOffset').value=(s.tz===undefined)?1:Number(s.tz);updateTzUI();document.getElementById('mqttEn').checked=!!s.mqen;document.getElementById('mqttHost').value=s.mqhost||'';document.getElementById('mqttPort').value=s.mqport||1883;document.getElementById('mqttUser').value=s.mquser||'';document.getElementById('mqttTopic').value=s.mqtopic||'heater/pmag8m6';updateIp();renderTimers(s.timers);wifiLoaded=true;}if(s.timers && (document.getElementById('timerRows')?.dataset.fmt !== String(TIME12))) renderTimers(s.timers);// wifi status shown in f_wifi
+set('sta_ip',s.sta_conn?(s.sta_ip||'–'):(tr('notConnected')));if(!wifiLoaded){document.getElementById('staMode').value=String(s.wifi||0);document.getElementById('staSsid').value=s.sta_ssid||'';document.getElementById('hostname').value=s.host||'heater-ctrl';document.getElementById('ipMode').value=String(s.ip_mode||0);document.getElementById('ipAddr').value=s.ip_cfg||'';document.getElementById('ipGw').value=s.gw||'';document.getElementById('ipMask').value=s.mask||'';document.getElementById('ipDns').value=s.dns||'';document.getElementById('ntpServer').value=s.ntp||'pool.ntp.org';document.getElementById('tzAuto').checked=(s.tzAuto===undefined)?true:!!Number(s.tzAuto);document.getElementById('tzOffset').value=(s.tz===undefined)?1:Number(s.tz);updateTzUI();document.getElementById('mqttEn').checked=!!s.mqen;document.getElementById('mqttHost').value=s.mqhost||'';document.getElementById('mqttPort').value=s.mqport||1883;document.getElementById('mqttUser').value=s.mquser||'';document.getElementById('mqttTopic').value=s.mqtopic||'heater/pmag8m6';var dv=document.getElementById('diffValue'); if(dv&&s.temp_diff!==undefined) dv.value=s.temp_diff;updateIp();renderTimers(s.timers);wifiLoaded=true;}if(s.timers && (document.getElementById('timerRows')?.dataset.fmt !== String(TIME12))) renderTimers(s.timers);// wifi status shown in f_wifi
 renderClock(s);set('mq',(s.mqen?(s.mqconn?(tr('connected')):(tr('enabled'))):(tr('off'))));if(!wifiLoaded){}else{ /* keep */ }
 renderDynamicStatus(s);}
 function postApply(j){
@@ -1817,11 +1823,14 @@ void setup() {
   gmtOffsetSec = (long)tzOffsetHours * 3600;
   ntpServer = prefs.getString("ntp", "pool.ntp.org");
   mqttEnabled = prefs.getUChar("mqen", 0) ? true : false;
+  mqttCtrl = prefs.getUChar("mqen", 0) ? true : false; // control follows MQTT enable
   mqttHost = prefs.getString("mqhost", "");
   mqttPort = (uint16_t)prefs.getUShort("mqport", 1883);
   mqttUser = prefs.getString("mquser", "");
   mqttPass = prefs.getString("mqpass", "");
   mqttTopic = prefs.getString("mqtopic", "heater/pmag8m6");
+  tempDiff = prefs.getUChar("tdiff", 5);
+  tempDiffUnit = prefs.getUChar("tdiffu", 0);
   loadTimers();
   // GPIO5 is no longer used. Hold it low so the transistor cannot activate.
   pinMode(5, INPUT_PULLDOWN);
@@ -1877,6 +1886,19 @@ void loop() {
   server.handleClient();
   // wifi scan runs synchronously in handler
   ensureMqtt();
+
+  // Periodically ask heater for a fresh status frame so web/HA values update even when heater is quiet.
+  static unsigned long nextHeaterQuery = 0;
+  static bool firstHeaterQueryDone = false;
+  if (!firstHeaterQueryDone && millis() > 5000) {
+    firstHeaterQueryDone = true;
+    nextHeaterQuery = millis();
+  }
+  if (millis() >= nextHeaterQuery) {
+    handleLine("s");
+    long age = st.valid ? (long)((millis() - st.updatedMs) / 1000) : 9999;
+    nextHeaterQuery = millis() + ((age > 10) ? 5000UL : 10000UL);
+  }
   // Weekly timers (ESP local clock). Fire on the first check at/after the scheduled
   // minute so a briefly blocked loop or an NTP time jump cannot skip the whole minute.
   static unsigned long nextTimerCheck = 0;

@@ -85,16 +85,16 @@ The SIM800L needs its own adequate power supply (transmit bursts draw up to ~2 A
 - Two clocks. The ESP32-C3 keeps time from NTP or from your phone/PC; the heater has its own display clock. Timers follow the ESP clock. Once a minute (and right after any time change) the controller sends the day/hour/minute to the heater so both displays agree. That message only sets the clock – it never starts the heater.
 - Status. The controller reads status frames from the heater all the time and the web page refreshes every couple of seconds. Status age (s) counts seconds since the last valid frame; if it keeps rising, the serial link is broken.
 - Timers live in the ESP, in NVS, not in the heater. They survive reboots and work without home WiFi or internet as long as the ESP clock is right.
-- The controller's own WiFi AP `heater-XXXXXX` stays on even in Client (STA) mode, so `http://192.168.4.1` is always available as a fallback.
+- The controller's own WiFi AP `heater-XXXXXX` stays on even in Client (STA) mode, so `http://<AP_IP>` is always available as a fallback.
 - Joining that AP does not change the saved WiFi networks on your phone or PC.
-- MQTT only publishes status and availability. It cannot send commands to the heater.
+- MQTT publishes status and availability. When MQTT is enabled, the controller also accepts commands (start/stop/settings) from Home Assistant on the configured topic.
 - The heater stays off unless you press Start, enable a timer Start, or send an SMS `start`.
 
 ## 5. First-time setup, step by step
 
 1. Power and wire the controller as described in chapter 3, leaving the heater off/standby.
-2. Connect to its WiFi: look for `heater-XXXXXX` (the six characters are derived from the last 3 bytes of the controller's MAC address, e.g. `heater-1A2B3C`). Password: `heater1234`.
-3. Log in to the web: open `http://192.168.4.1`; username `Admin`, password `12345678`. Browser Basic Auth will prompt once per session.
+2. Connect to its WiFi: look for `heater-XXXXXX` (the six characters are derived from the last 3 bytes of the controller's MAC address, e.g. `heater-1A2B3C`). Password: `<AP_PASSWORD>`.
+3. Log in to the web: open `http://<AP_IP>`; username `Admin`, password `<WEB_PASSWORD>`. Browser Basic Auth will prompt once per session.
 4. Check Main: Voltage, Ambient temp, Burner temp and Actual state should update, with Status age (s) at a few seconds. Frozen or invalid values mean you should not run the heater yet – check wiring, GND and power first.
 5. Set the clock: in Settings → Time / NTP, press Set time from this device (uses your phone/PC time) or configure NTP once connected to the internet. This also syncs the heater display clock.
 6. Set language and password: in Settings → General choose English (EN) if desired and change the default Web password (at least 4 characters; enter it twice).
@@ -274,16 +274,16 @@ Monday enabled; option 1 `06:00, 21 °C` (sets 21 °C and starts the heater); op
 | **IP / Gateway / Mask / DNS** | Static network configuration; shown only when Static is selected. Make sure the IP is outside your router's DHCP pool. |
 | **Save & reboot** | Saves WiFi settings to NVS and restarts the controller so it can connect. Your computer's WiFi settings are never modified. |
 
-> Bad WiFi settings lock you out of the home IP? Connect to `heater-XXXXXX` and open `http://192.168.4.1` to correct them.
+> Bad WiFi settings lock you out of the home IP? Connect to `heater-XXXXXX` and open `http://<AP_IP>` to correct them.
 
 ## 13. Settings → MQTT – complete reference
 
-MQTT is publish-only: the controller publishes its status and availability for dashboards such as Home Assistant. Sending commands to the heater over MQTT is not supported in this version.
+MQTT publishes status and availability for dashboards such as Home Assistant. When MQTT is enabled, the controller also subscribes to command topics and accepts start/stop/settings commands from a trusted broker. Use strong broker credentials because commands can control the heater.
 
 | Field / button | Explanation |
 | --- | --- |
 | **Enable** | Checkbox turning MQTT publishing on/off. |
-| **Host** | Broker hostname or IP address (e.g. `192.168.1.10`). |
+| **Host** | Broker hostname or IP address (e.g. `<MQTT_BROKER_IP>`). |
 | **Port** | Broker port, usually `1883` (1–65535). |
 | **User** | Broker username, if authentication is required. |
 | **Password** | Broker password; eye button toggles visibility. |
@@ -292,6 +292,20 @@ MQTT is publish-only: the controller publishes its status and availability for d
 | **MQTT** status badge | Shows whether the controller is connected to the broker. |
 
 MQTT requires an active home WiFi (STA) connection with access to the broker.
+
+### MQTT commands (when MQTT is enabled)
+
+| Topic | Payload | Effect |
+| --- | --- | --- |
+| `<topic>/cmd` | `start`, `stop`, `clear`, `vent_on`, `vent_off`, `mode_auto`, `mode_manual`, `mode_startstop` | Runs the command. |
+| `<topic>/cmd` | `set_temp 22` or `set_gear 5` | Sets temperature (0–35 °C) or gear (1–10). |
+| `<topic>/cmd` | `{"action":"start"}` or `{"action":"set_temp","value":22}` | JSON command form. |
+| `<topic>/cmd/set_temp` | `22` | Sets target temperature. |
+| `<topic>/cmd/set_gear` | `5` | Sets gear. |
+
+The controller publishes an acknowledgement to `<topic>/cmd_ack` (`{"ok":true,"cmd":"start","val":""}`) and then republishes state.
+
+> `start` is a real ignition command. Do not trigger it from unattended automations unless you fully trust the conditions and have supervision.
 
 ## 14. Settings → SMS / GSM – complete reference `GSM`
 
@@ -544,8 +558,8 @@ Consider the 41-byte status frame `AA 09 F2 05 00 8C 00 1E 00 96 00 0C 01 14 00 
 
 ### 19.1 Cannot open the web interface at the home-network IP
 
-- Use `http://<IP>` – not `www.` and not HTTPS – and log in with `Admin / 12345678` (or your changed credentials).
-- Use the always-on fallback AP: connect your phone/PC to `heater-XXXXXX` (password `heater1234`) and open `http://192.168.4.1`.
+- Use `http://<IP>` – not `www.` and not HTTPS – and log in with `<WEB_USER> / <WEB_PASSWORD>` (or your changed credentials).
+- Use the always-on fallback AP: connect your phone/PC to `heater-XXXXXX` (password `<AP_PASSWORD>` (default: see label/manual, change recommended)) and open `http://<AP_IP>`.
 - In Client (STA) mode, look up the controller's IP in your router's DHCP client list (match the Hostname) or in the MQTT status; `http://<hostname>.local` may also work.
 - If you changed the WiFi password or static IP incorrectly, reconnect to the fallback AP and correct Settings → WiFi, then press Save & reboot.
 
@@ -599,7 +613,7 @@ Consider the 41-byte status frame `AA 09 F2 05 00 8C 00 1E 00 96 00 0C 01 14 00 
 
 1. Download/build the `.pio/build/esp32c3/firmware.bin` file for your variant.
 2. Keep the heater off/standby and do not disconnect power during the update.
-3. Log in to the controller web page (AP `http://192.168.4.1` or the STA IP) → Settings → Advanced → Open OTA update (or navigate directly to `/update`).
+3. Log in to the controller web page (AP `http://<AP_IP>` or the STA IP) → Settings → Advanced → Open OTA update (or navigate directly to `/update`).
 4. Select the `.bin` file and start the upload; wait for completion and reboot.
 5. Press `Ctrl`+`F5` in the browser to reload the updated web app.
 
@@ -625,9 +639,9 @@ Debug output on USB CDC is off by default (an open serial console can otherwise 
 | Item | Default |
 | --- | --- |
 | AP SSID | `heater-XXXXXX` (six hex chars from the last 3 MAC bytes) |
-| AP password | `heater1234` |
-| AP address | `http://192.168.4.1` |
-| Web login | `Admin` / `12345678` |
+| AP password | `<AP_PASSWORD>` |
+| AP address | `http://<AP_IP>` |
+| Web login | `<WEB_USER>` / `<WEB_PASSWORD>` |
 | Language | Czech (CZ); switchable to English (EN) |
 | WiFi mode | Access Point (AP); STA optional |
 | Hostname | `heater-ctrl` |
@@ -646,7 +660,7 @@ All configuration (language, web credentials, WiFi/STA settings, hostname, NTP/t
 
 | Term | Meaning |
 | --- | --- |
-| AP (Access Point) | The controller's own WiFi network, always on, used for direct access at `192.168.4.1`. |
+| AP (Access Point) | The controller's own WiFi network, always on, used for direct access at `<AP_IP>`. |
 | STA (Client / Station) | Controller connecting to your home WiFi router for internet/NTP/MQTT access. |
 | OTA (Over-the-Air) | Updating firmware through the web browser without a USB cable. |
 | NTP | Network time protocol used to obtain accurate time and automatic DST from the internet. |
@@ -661,7 +675,7 @@ All configuration (language, web credentials, WiFi/STA settings, hostname, NTP/t
 - Does the controller start the heater by itself? Only if you enable option 1 (Start) in the weekly timers, send an SMS `start`, or press Start yourself. The clock-sync message sent every minute never starts the heater.
 - Do timers work without internet? Yes. They run in the ESP and need only a correct ESP clock (set from your phone/PC once, or kept accurate by NTP when online).
 - Why does the heater display time keep correcting itself? By design, the controller syncs the heater clock to the web clock every minute so both show the same time.
-- Can I control the heater via MQTT? No. MQTT is publish-only in this version; use the web interface or SMS.
+- Can I control the heater via MQTT? Yes. When MQTT is enabled in Settings → MQTT, the controller also accepts commands on `<topic>/cmd`. Use a trusted broker and keep the web/SMS controls as fallback.
 - Can I keep using the AP after joining home WiFi? Yes, the AP `heater-XXXXXX` is always on as a fallback.
 - Does connecting to the AP change my computer's WiFi? No, it only joins your computer/phone to the controller temporarily.
 - What happens if a timed action is missed during a power outage? Actions delayed by up to 10 minutes are caught up; older missed actions are skipped.

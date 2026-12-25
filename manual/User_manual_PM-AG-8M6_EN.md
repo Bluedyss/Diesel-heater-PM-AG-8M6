@@ -13,8 +13,8 @@ Short guide to the web interface and SMS control for the PM-AG-8M6 heater. Cover
 
 ## 1. Quick start
 
-1. Connect your phone or computer to WiFi `heater-XXXXXX` (password `heater1234`).
-2. Open `http://192.168.4.1` and log in: `Admin` / `12345678`.
+1. Connect your phone or computer to WiFi `heater-XXXXXX` (password `<AP_PASSWORD>` (default: see label/manual, change recommended)).
+2. Open `http://<AP_IP>` and log in: `<WEB_USER>` / `<WEB_PASSWORD>`.
 3. On Main, verify that live data is displayed (voltage, temperatures, status age). If it does not update, do not operate the heater; check wiring and power.
 4. In Settings → Time / NTP, set the time (e.g. Set time from this device). Timers will not work without a correct clock.
 5. Optionally connect the controller to your home network in Settings → WiFi and press Save & reboot.
@@ -24,9 +24,9 @@ Short guide to the web interface and SMS control for the PM-AG-8M6 heater. Cover
 
 ### Default access
 
-WiFi AP (SSID): `heater-XXXXXX`<br> WiFi password: `heater1234`<br> AP web address: `http://192.168.4.1`<br> Username: `Admin`<br> Web password: `12345678`<br>
+WiFi AP (SSID): `heater-XXXXXX`<br> WiFi password: `<AP_PASSWORD>`<br> AP web address: `http://<AP_IP>`<br> Username: `Admin`<br> Web password: `<WEB_PASSWORD>`<br>
 
-`XXXXXX` comes from the last 3 bytes of the controller's MAC address (e.g. `heater-1A2B3C`). This AP stays on even after you connect to home WiFi, and joining it does not change your computer's saved networks.
+`XXXXXX` comes from the last 3 bytes of the controller's MAC address (e.g. `heater-XXXXXX`). This AP stays on even after you connect to home WiFi, and joining it does not change your computer's saved networks.
 
 ## 2. Interface overview
 
@@ -71,7 +71,7 @@ Settings save automatically, except the password, WiFi, MQTT and SMS tabs – th
 | **Clear error** | Acknowledges the error. Use only after fixing its cause. |
 | **Auto / Manual / Start-stop** | Control mode selection. Start-stop acts as a thermostat and may reignite the heater later by itself. |
 | **Gear** (1–10) | Power / fan speed. Sent automatically on change. |
-| **Web password** (User / New password / Repeat password) | Changes login credentials. Default `Admin / 12345678`. Saves automatically when both new passwords match (min. 4 characters). |
+| **Web password** (User / New password / Repeat password) | Changes login credentials. Default `<WEB_USER> / <WEB_PASSWORD>`. Saves automatically when both new passwords match (min. 4 characters). |
 
 ## 5. Settings – Temperature
 
@@ -127,15 +127,17 @@ Requirement:
 
 ## 9. Settings – MQTT
 
-MQTT publishes heater status (e.g. to Home Assistant). Controlling the heater through MQTT is not active in this version.
+MQTT publishes heater status (e.g. to Home Assistant). When MQTT is enabled, it also accepts control commands.
 
 | Element | What it does |
 | --- | --- |
-| **Enable** | Turns MQTT status publishing on/off. |
+| **Enable** | Turns MQTT on/off (publishing + command subscription). |
 | **Host / Port** | Broker address and port (usually 1883). |
 | **User / Password** | Broker login, if required. |
-| **Topic base** | Message prefix: status is published to `<topic>/state`, availability to `<topic>/availability`. |
+| **Topic base** | Message prefix: status is published to `<topic>/state`, availability to `<topic>/availability`, commands are received on `<topic>/cmd`. |
 | **Save MQTT** | Saves the settings. |
+
+Command examples: `start`, `stop`, `clear`, `set_temp 22`, `set_gear 5`, or JSON `{"action":"start"}`. `start` is a real ignition command - use a trusted broker/password.
 
 ## 10. Settings – SMS / GSM \[GSM\]
 
@@ -197,8 +199,8 @@ Other service buttons are for diagnostics and are not needed for normal operatio
 
 ### Cannot open the web page at the home-network IP
 
-- Always use `http://<IP>` (not `www.`, not HTTPS) and log in with `Admin / 12345678`.
-- Fallback is always the controller's own WiFi: connect to `heater-XXXXXX` with password `heater1234` and open `http://192.168.4.1`.
+- Always use `http://<IP>` (not `www.`, not HTTPS) and log in with `<WEB_USER> / <WEB_PASSWORD>`.
+- Fallback is always the controller's own WiFi: connect to `heater-XXXXXX` with password `<AP_PASSWORD>` (default: see label/manual, change recommended) and open `http://<AP_IP>`.
 - In Client (STA) mode, find the current IP in your router (by Hostname) or in the MQTT status; the own AP remains as a backup.
 
 ### Data does not update
