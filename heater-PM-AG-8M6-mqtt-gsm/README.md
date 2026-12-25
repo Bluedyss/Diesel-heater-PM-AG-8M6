@@ -12,8 +12,8 @@ SMS features: allowed phone numbers with per-action permissions, commands `start
 
 Build: `pio run -e esp32c3`  
 Flash over USB: `pio run -e esp32c3 -t upload`  
-Web update: `http://192.168.4.1/update` (select `.pio/build/esp32c3/firmware.bin`)
+Web update: `http://<AP_IP>/update` (select `.pio/build/esp32c3/firmware.bin`)
 
-Default access: AP `heater-<last 3 MAC bytes>` / `heater1234` / `http://192.168.4.1`, web login `Admin` / `12345678`.
+Default access: AP `heater-<last 3 MAC bytes>` / `<AP_PASSWORD>` / `http://<AP_IP>`, web login `<WEB_USER>` / `<WEB_PASSWORD>`.
 
 See the root `README.md` for wiring and features, `manual/Complete_manual_PM-AG-8M6_EN.md` for the complete field-by-field guide, and `../HA_INTEGRATION.md` for Home Assistant setup.
