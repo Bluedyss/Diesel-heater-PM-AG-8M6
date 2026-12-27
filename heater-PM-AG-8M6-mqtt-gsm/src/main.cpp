@@ -763,8 +763,15 @@ static bool gsmSetSmsTextMode(bool unicode) {
 }
 static bool smsSendBusy = false;
 static String smsQueuedTo = "", smsQueuedText = "";
+static unsigned long lastSmsTxMs = 0, smsNextTxMs = 0;
 static bool gsmSendSmsNow(const String& to, const String& text) {
   if (!to.length()) return false;
+  // SIM800L draws up to 2 A in TX bursts; allow the supply to recover between sends.
+  if (lastSmsTxMs) {
+    unsigned long since = millis() - lastSmsTxMs;
+    if (since < 4000) delay(4000 - since);
+  }
+  lastSmsTxMs = millis();
   // Use UCS2 for any non-ASCII (e.g. Czech diacritics) so characters are preserved.
   bool unicode = false;
   for (unsigned int i = 0; i < text.length(); i++) {
@@ -811,19 +818,21 @@ static bool gsmSendSmsNow(const String& to, const String& text) {
   return ok;
 }
 static bool gsmSendSms(const String& to, const String& text) {
-  if (smsSendBusy) {
+  if (smsSendBusy || (smsQueuedText.length() && millis() < smsNextTxMs)) {
     smsQueuedTo = to; smsQueuedText = text;
     return true;
   }
   smsSendBusy = true;
   bool ok = gsmSendSmsNow(to, text);
   smsSendBusy = false;
-  if (smsQueuedText.length()) {
-    String qTo = smsQueuedTo, qText = smsQueuedText;
-    smsQueuedTo = ""; smsQueuedText = "";
-    gsmSendSms(qTo, qText);
-  }
+  smsNextTxMs = millis() + 4000;
   return ok;
+}
+static void gsmSendQueued() {
+  if (smsSendBusy || !smsQueuedText.length() || millis() < smsNextTxMs) return;
+  String qTo = smsQueuedTo, qText = smsQueuedText;
+  smsQueuedTo = ""; smsQueuedText = "";
+  gsmSendSms(qTo, qText);
 }
 static String smsNum1(float v) {
   if (isnan(v)) return String("--");
@@ -1383,6 +1392,7 @@ static void gsmPoll() {
   static bool pendingCmt = false, pendingCmgr = false;
   static String cmtFrom = "", cmgrFrom = "";
   if (gsmSerial.available() <= 0) {
+    gsmSendQueued();
     if (millis() >= nextGsmCheck) {
       nextGsmCheck = millis() + 60000;
       if (smsSendBusy || gsmUrcBusy) return; // never reset the modem during SMS TX/reply
@@ -1420,7 +1430,12 @@ static void gsmPoll() {
     if (c == '\n') {
       String l = line; line = ""; l.trim();
       if (!l.length()) continue;
+      gsmTraceAdd("RX " + l);
       DPRINTF("GSM RX %s\n", l.c_str());
+      if (l == "SMS Ready" || l == "Call Ready") {
+        gsmModemReady = false; // modem rebooted (often TX brownout), reconfigure when idle
+        nextGsmCheck = millis() + 3000;
+      }
       if (smsReplyToUrc(l)) continue;
       if (l.startsWith("+CMT:")) {
         int q1 = l.indexOf('\"');
