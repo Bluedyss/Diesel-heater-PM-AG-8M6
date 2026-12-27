@@ -1838,7 +1838,8 @@ static bool gsmRespOk(const String& s) {
   return s.indexOf("OK") >= 0 && s.indexOf("ERROR") < 0;
 }
 static String gsmDiagJson() {
-  static const char* cmds[] = {"AT", "ATI", "AT+CGSN", "AT+CPIN?", "AT+CSQ", "AT+CREG?", "AT+COPS?", "AT+CMGF?"};
+  static const char* cmds[] = {"AT", "ATI", "AT+CGSN", "AT+CPIN?", "AT+CSQ", "AT+CREG?", "AT+COPS?", "AT+CMGF?",
+                               "AT+CPOWERS?", "AT+CBAND?", "AT+CGATT?"};
   const int N = (int)(sizeof(cmds) / sizeof(cmds[0]));
   String resp[N];
   for (int i = 0; i < N; i++) resp[i] = gsmAtDiag(cmds[i], 1500);
@@ -2341,6 +2342,12 @@ static void handleCmd() {
   else if (a == "gsm_reinit") {
     gsmInit();
     server.send(200, "text/plain", gsmModemReady ? "OK_GSM_READY" : "ERR_GSM_NO_ANSWER");
+    return;
+  }
+  else if (a == "gsm_at") {
+    String cmd = server.arg("cmd");
+    if (!cmd.length()) { server.send(400, "text/plain", "NO_CMD"); return; }
+    server.send(200, "text/plain", gsmAtDiag(cmd, 4000));
     return;
   }
   else if (a == "uart_on") { appCmd(0x01); smsNotify("start", "(web)"); }
