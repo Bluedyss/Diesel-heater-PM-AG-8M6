@@ -705,6 +705,7 @@ static void gsmSendAt(const String& cmd) {
   DPRINTF("GSM TX %s\n", cmd.c_str());
 }
 static bool gsmWaitFor(const String& expect, unsigned long timeout) {
+  gsmLastResponse = "";
   unsigned long end = millis() + timeout;
   String line;
   while (millis() < end) {
@@ -719,6 +720,7 @@ static bool gsmWaitFor(const String& expect, unsigned long timeout) {
           gsmLastResponse = line;
           smsReplyToUrc(line);
         }
+        if (line.indexOf("ERROR") >= 0) return false;
         if (line.indexOf(expect) >= 0) return true;
         line = "";
       } else if (line.length() < 160) {
@@ -733,6 +735,9 @@ static bool gsmSendAtWait(const String& cmd, const String& expect, unsigned long
   gsmSendAt(cmd);
   return gsmWaitFor(expect, timeout);
 }
+static void gsmFlushOk(unsigned long timeout = 1500) {
+  gsmWaitFor("OK", timeout); // discard trailing OK/ERROR of the previous AT command
+}
 static bool gsmSetSmsTextMode(bool unicode) {
   if (!gsmSendAtWait("AT+CMGF=1", "OK", 2000)) return false;
   if (unicode) {
@@ -744,7 +749,9 @@ static bool gsmSetSmsTextMode(bool unicode) {
   }
   return true;
 }
-static bool gsmSendSms(const String& to, const String& text) {
+static bool smsSendBusy = false;
+static String smsQueuedTo = "", smsQueuedText = "";
+static bool gsmSendSmsNow(const String& to, const String& text) {
   if (!to.length()) return false;
   // Use UCS2 for any non-ASCII (e.g. Czech diacritics) so characters are preserved.
   bool unicode = false;
@@ -783,6 +790,21 @@ static bool gsmSendSms(const String& to, const String& text) {
   DPRINTF("GSM SMS to %s: %s (%s)\n", to.c_str(), text.c_str(), lastSmsResult.c_str());
   // Return to GSM mode for normal incoming SMS handling.
   gsmSetSmsTextMode(false);
+  return ok;
+}
+static bool gsmSendSms(const String& to, const String& text) {
+  if (smsSendBusy) {
+    smsQueuedTo = to; smsQueuedText = text;
+    return true;
+  }
+  smsSendBusy = true;
+  bool ok = gsmSendSmsNow(to, text);
+  smsSendBusy = false;
+  if (smsQueuedText.length()) {
+    String qTo = smsQueuedTo, qText = smsQueuedText;
+    smsQueuedTo = ""; smsQueuedText = "";
+    gsmSendSms(qTo, qText);
+  }
   return ok;
 }
 static String smsNum1(float v) {
@@ -1266,6 +1288,8 @@ static void checkSmsSetConfirm() {
 static bool smsReplyToUrc(const String& line) {
   static bool pendingCmt = false;
   static String cmtFrom = "";
+  static bool urcReplyBusy = false;
+  if (urcReplyBusy) return false; // avoid nested AT commands while replying
   if (line.startsWith("+CMT:")) {
     int q1 = line.indexOf('"');
     int q2 = (q1 >= 0) ? line.indexOf('"', q1 + 1) : -1;
@@ -1277,8 +1301,10 @@ static bool smsReplyToUrc(const String& line) {
   if (pendingCmt) {
     String body = line;
     pendingCmt = false;
+    urcReplyBusy = true;
+    gsmSendAtWait("AT+CMGD=1,4", "OK", 1500);
     handleSmsReceived(cmtFrom, ucs2HexToUtf8(body));
-    gsmSendAt("AT+CMGD=1,4");
+    urcReplyBusy = false;
     return true;
   }
   return false;
@@ -1391,8 +1417,9 @@ static void gsmPoll() {
         pendingCmgr = true;
       } else if (pendingCmgr) {
         String body = l; pendingCmgr = false;
+        gsmFlushOk(1500); // consume trailing OK from AT+CMGR before sending AT+CMGS
+        gsmSendAtWait("AT+CMGD=1,4", "OK", 1500);
         handleSmsReceived(cmgrFrom, ucs2HexToUtf8(body));
-        gsmSendAt("AT+CMGD=1,4");
       }
     } else if (line.length() < 200) {
       line += c;
