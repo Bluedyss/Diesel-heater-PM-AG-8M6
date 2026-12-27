@@ -1381,9 +1381,12 @@ static void gsmPoll() {
         int comma = l.lastIndexOf(',');
         if (comma >= 0) gsmSendAt("AT+CMGR=" + l.substring(comma + 1));
       } else if (l.startsWith("+CMGR:")) {
+        // Text-mode +CMGR: "REC UNREAD","+420...","","<date>" -> sender is the 2nd quoted field.
         int q1 = l.indexOf('\"');
-        int q2 = l.indexOf('\"', q1 + 1);
-        cmgrFrom = (q1 >= 0 && q2 > q1) ? l.substring(q1 + 1, q2) : "";
+        int q2 = (q1 >= 0) ? l.indexOf('\"', q1 + 1) : -1;
+        int q3 = (q2 >= 0) ? l.indexOf('\"', q2 + 1) : -1;
+        int q4 = (q3 >= 0) ? l.indexOf('\"', q3 + 1) : -1;
+        cmgrFrom = (q3 >= 0 && q4 > q3) ? l.substring(q3 + 1, q4) : "";
         cmgrFrom = ucs2HexToUtf8(cmgrFrom);
         pendingCmgr = true;
       } else if (pendingCmgr) {
