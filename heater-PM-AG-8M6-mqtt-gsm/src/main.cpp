@@ -406,6 +406,7 @@ struct SmsSetConfirm {
 static SmsSetConfirm smsSetConfirm;
 static bool gsmModemReady = false;
 static bool gsmUrcBusy = false;
+static int smsCharset = -1; // 0=GSM 7-bit, 1=UCS2, -1=unknown
 static int gsmAtFail = 0, gsmSimFail = 0;
 static unsigned long nextGsmCheck = 0;
 static bool smsReplyToUrc(const String& line);
@@ -708,6 +709,36 @@ static void gsmTraceAdd(const String& s) {
   gsmTrace[gsmTraceIdx] = s;
   gsmTraceIdx = (gsmTraceIdx + 1) % 48;
 }
+static void gsmNoteBootUrc(const String& line) {
+  // SIM800L emits Call Ready / SMS Ready only after boot or reset.
+  if (line == "SMS Ready" || line == "Call Ready") {
+    gsmModemReady = false;
+    smsCharset = -1;
+    nextGsmCheck = millis() + 3000;
+    gsmTraceAdd("BOOT " + line);
+  }
+}
+static String smsToGsm7(const String& s) {
+  // Transliterate Czech/Slovak diacritics so every outgoing SMS stays in GSM 7-bit,
+  // which all SIM cards and operators accept (UCS2 is rejected by some networks).
+  static const struct { const char* from; const char* to; } map[] = {
+    {"\303\241","a"},{"\303\201","A"},{"\303\215","c"},{"\303\204","C"},
+    {"\304\257","d"},{"\304\256","D"},{"\303\251","e"},{"\303\211","E"},
+    {"\304\233","e"},{"\304\232","E"},{"\303\255","i"},{"\303\215","I"},
+    {"\305\210","n"},{"\305\207","N"},{"\303\263","o"},{"\303\223","O"},
+    {"\303\230","r"},{"\305\230","R"},
+    {"\305\241","s"},{"\305\240","S"},{"\305\245","t"},{"\305\244","T"},
+    {"\303\272","u"},{"\303\232","U"},{"\305\257","u"},{"\305\256","U"},
+    {"\303\275","y"},{"\303\235","Y"},{"\305\276","z"},{"\305\275","Z"},
+    {"\302\260",""},{"\342\202\254","-"},{"\342\202\235","-"},{"\342\200\236","\""},{"\342\200\234","\""},{"\342\200\235","\""}
+  };
+  String out = s;
+  for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++) out.replace(map[i].from, map[i].to);
+  for (unsigned int i = 0; i < out.length(); i++) {
+    if ((uint8_t)out[i] >= 0x80) out.setCharAt(i, '?');
+  }
+  return out;
+}
 static void gsmSendAt(const String& cmd) {
   gsmSerial.print(cmd); gsmSerial.print("\r\n");
   gsmTraceAdd("TX " + cmd);
@@ -728,6 +759,7 @@ static bool gsmWaitFor(const String& expect, unsigned long timeout) {
           gsmTraceAdd("RX " + line);
           DPRINTF("GSM RX %s\n", line.c_str());
           gsmLastResponse = line;
+          gsmNoteBootUrc(line);
           smsReplyToUrc(line);
         }
         if (line.indexOf("ERROR") >= 0) return false;
@@ -750,16 +782,17 @@ static void gsmFlushOk(unsigned long timeout = 1500) {
   gsmWaitFor("OK", timeout); // discard trailing OK/ERROR of the previous AT command
 }
 static bool gsmSetSmsTextMode(bool unicode) {
+  (void)unicode; // outgoing SMS always uses GSM 7-bit for maximum SIM compatibility
+  if (gsmModemReady && smsCharset == 0) return true;
   gsmSendAtWait("ATE0", "OK", 1000); // disable echo so reply text cannot be mistaken for AT response
-  if (!gsmSendAtWait("AT+CMGF=1", "OK", 2000)) return false;
-  if (unicode) {
-    gsmSendAtWait("AT+CSCS=\"UCS2\"", "OK", 2000);
-    gsmSendAtWait("AT+CSMP=17,167,0,8", "OK", 2000); // UCS2
-  } else {
+  bool ok = gsmSendAtWait("AT+CMGF=1", "OK", 2000);
+  if (ok) {
     gsmSendAtWait("AT+CSCS=\"GSM\"", "OK", 2000);
     gsmSendAtWait("AT+CSMP=17,167,0,0", "OK", 2000); // GSM 7-bit
+    smsCharset = 0;
+    gsmModemReady = true;
   }
-  return true;
+  return ok;
 }
 static bool smsSendBusy = false;
 static String smsQueuedTo = "", smsQueuedText = "";
@@ -769,24 +802,13 @@ static bool gsmSendSmsNow(const String& to, const String& text) {
   // SIM800L draws up to 2 A in TX bursts; allow the supply to recover between sends.
   if (lastSmsTxMs) {
     unsigned long since = millis() - lastSmsTxMs;
-    if (since < 4000) delay(4000 - since);
+    if (since < 2000) delay(2000 - since);
   }
   lastSmsTxMs = millis();
-  // Use UCS2 for any non-ASCII (e.g. Czech diacritics) so characters are preserved.
-  bool unicode = false;
-  for (unsigned int i = 0; i < text.length(); i++) {
-    if ((uint8_t)text[i] >= 0x80) { unicode = true; break; }
-  }
   String toSend = to;
-  String body = text;
-  if (!unicode) {
-    toSend.replace("+", ""); // SIM800 GSM charset accepts digits; leading + can stall CMGS
-  }
-  if (unicode) {
-    // SIM800 expects UCS2 hex for address and body when CSCS=UCS2.
-    toSend = utf8ToUcs2Hex(to);
-    body = utf8ToUcs2Hex(text);
-  }
+  toSend.replace("+", ""); // GSM charset accepts digits; leading + can stall CMGS
+  String body = smsToGsm7(text);
+  bool unicode = false;
 
   gsmSetSmsTextMode(unicode);
   gsmLastResponse = "";
@@ -825,7 +847,7 @@ static bool gsmSendSms(const String& to, const String& text) {
   smsSendBusy = true;
   bool ok = gsmSendSmsNow(to, text);
   smsSendBusy = false;
-  smsNextTxMs = millis() + 4000;
+  smsNextTxMs = millis() + 2000;
   return ok;
 }
 static void gsmSendQueued() {
@@ -1342,6 +1364,10 @@ static void handleSmsGet() {
   out += gsmModemReady ? 1 : 0;
   out += ",\"lastSms\":\""; out += smsJsonEsc(lastSmsResult);
   out += "\",\"lastSmsMs\":"; out += lastSmsMs;
+  out += ",\"charset\":"; out += smsCharset;
+  out += ",\"atFail\":"; out += gsmAtFail;
+  out += ",\"simFail\":"; out += gsmSimFail;
+  out += ",\"queued\":"; out += smsQueuedText.length() ? 1 : 0;
   out += ",\"gsmTrace\":[";
   for (int i = 0; i < 48; i++) {
     int k = (gsmTraceIdx + i) % 48;
@@ -1406,6 +1432,7 @@ static void gsmPoll() {
             gsmSendAtWait("AT+CMGF=1", "OK", 1500);
             gsmSendAtWait("AT+CNMI=2,2,0,0,0", "OK", 1500);
             gsmSendAtWait("AT+CSCS=\"GSM\"", "OK", 1500);
+            smsCharset = 0;
             DPRINTLN("GSM watchdog: modem configured");
           }
         } else if (++gsmSimFail >= 3) {
@@ -1432,10 +1459,7 @@ static void gsmPoll() {
       if (!l.length()) continue;
       gsmTraceAdd("RX " + l);
       DPRINTF("GSM RX %s\n", l.c_str());
-      if (l == "SMS Ready" || l == "Call Ready") {
-        gsmModemReady = false; // modem rebooted (often TX brownout), reconfigure when idle
-        nextGsmCheck = millis() + 3000;
-      }
+      gsmNoteBootUrc(l);
       if (smsReplyToUrc(l)) continue;
       if (l.startsWith("+CMT:")) {
         int q1 = l.indexOf('\"');
@@ -1448,6 +1472,7 @@ static void gsmPoll() {
         handleSmsReceived(cmtFrom, ucs2HexToUtf8(body));
         gsmSendAt("AT+CMGD=1,4");
       } else if (l.startsWith("+CMTI:")) {
+        if (smsCharset != 0) gsmSetSmsTextMode(false); // ensure text mode after modem reset
         int comma = l.lastIndexOf(',');
         if (comma >= 0) gsmSendAt("AT+CMGR=" + l.substring(comma + 1));
       } else if (l.startsWith("+CMGR:")) {
@@ -1484,6 +1509,7 @@ static void gsmInit() {
     gsmSendAtWait("AT+CMGF=1", "OK", 1500);
     gsmSendAtWait("AT+CNMI=2,2,0,0,0", "OK", 1500);
     gsmSendAtWait("AT+CSCS=\"GSM\"", "OK", 1500);
+    smsCharset = 0;
     gsmSendAt("AT+CMGD=1,4");
   }
   DPRINTF("GSM init %s\n", gsmModemReady ? "OK" : "FAILED");
@@ -1752,6 +1778,7 @@ static String gsmAtDiag(const String& cmd, unsigned long timeout) {
       if (c == '\n') {
         line.trim();
         if (line.length()) {
+          gsmNoteBootUrc(line);
           smsReplyToUrc(line);
           if (out.length()) out += " | "; out += line;
         }
