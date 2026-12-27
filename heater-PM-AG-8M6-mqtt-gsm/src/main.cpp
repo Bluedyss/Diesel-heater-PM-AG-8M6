@@ -405,6 +405,8 @@ struct SmsSetConfirm {
 };
 static SmsSetConfirm smsSetConfirm;
 static bool gsmModemReady = false;
+static bool gsmUrcBusy = false;
+static int gsmAtFail = 0, gsmSimFail = 0;
 static unsigned long nextGsmCheck = 0;
 static bool smsReplyToUrc(const String& line);
 static String gsmSendUssd(const String& code);
@@ -1304,8 +1306,7 @@ static void checkSmsSetConfirm() {
 static bool smsReplyToUrc(const String& line) {
   static bool pendingCmt = false;
   static String cmtFrom = "";
-  static bool urcReplyBusy = false;
-  if (urcReplyBusy) return false; // avoid nested AT commands while replying
+  if (smsSendBusy || gsmUrcBusy) return false; // avoid nested AT commands during SMS TX/reply
   if (line.startsWith("+CMT:")) {
     int q1 = line.indexOf('"');
     int q2 = (q1 >= 0) ? line.indexOf('"', q1 + 1) : -1;
@@ -1317,10 +1318,10 @@ static bool smsReplyToUrc(const String& line) {
   if (pendingCmt) {
     String body = line;
     pendingCmt = false;
-    urcReplyBusy = true;
+    gsmUrcBusy = true;
     gsmSendAtWait("AT+CMGD=1,4", "OK", 1500);
     handleSmsReceived(cmtFrom, ucs2HexToUtf8(body));
-    urcReplyBusy = false;
+    gsmUrcBusy = false;
     return true;
   }
   return false;
@@ -1383,28 +1384,33 @@ static void gsmPoll() {
   static String cmtFrom = "", cmgrFrom = "";
   if (gsmSerial.available() <= 0) {
     if (millis() >= nextGsmCheck) {
-      nextGsmCheck = millis() + 30000; // auto-reinit after 30 s if modem errors or is not registered
-      bool atOk = false, simOk = false, regOk = false;
-      String at = gsmAtDiag("AT", 1500);
-      if (gsmRespOk(at)) {
-        atOk = true;
-        String cpin = gsmAtDiag("AT+CPIN?", 1500);
-        String creg = gsmAtDiag("AT+CREG?", 1500);
-        simOk = cpin.indexOf("READY") >= 0;
-        int p = creg.indexOf("+CREG:");
-        int reg = (p >= 0) ? gsmNthInt(creg.substring(p + 6), 1) : -1;
-        regOk = (reg == 1 || reg == 5); // registered home / roaming
-      }
-      if (!atOk || !simOk || !regOk) {
-        DPRINTLN("GSM watchdog: modem error or not registered, reinitialising");
+      nextGsmCheck = millis() + 60000;
+      if (smsSendBusy || gsmUrcBusy) return; // never reset the modem during SMS TX/reply
+      if (gsmRespOk(gsmAtDiag("AT", 1500))) {
+        gsmAtFail = 0;
+        if (gsmAtDiag("AT+CPIN?", 1500).indexOf("READY") >= 0) {
+          gsmSimFail = 0;
+          if (!gsmModemReady) {
+            gsmModemReady = true;
+            gsmSendAtWait("ATE0", "OK", 1000);
+            gsmSendAtWait("AT+CMGF=1", "OK", 1500);
+            gsmSendAtWait("AT+CNMI=2,2,0,0,0", "OK", 1500);
+            gsmSendAtWait("AT+CSCS=\"GSM\"", "OK", 1500);
+            DPRINTLN("GSM watchdog: modem configured");
+          }
+        } else if (++gsmSimFail >= 3) {
+          gsmSimFail = 0;
+          DPRINTLN("GSM watchdog: SIM not ready, reinitialising");
+          gsmInit();
+        }
+      } else if (++gsmAtFail >= 2) {
+        gsmAtFail = 0;
+        DPRINTLN("GSM watchdog: AT unresponsive, reinitialising");
         gsmInit();
-      } else if (!gsmModemReady) {
-        gsmModemReady = true;
-        gsmSendAtWait("AT+CMGF=1", "OK", 1500);
-        gsmSendAtWait("AT+CNMI=2,2,0,0,0", "OK", 1500);
-        gsmSendAtWait("AT+CSCS=\"GSM\"", "OK", 1500);
-        DPRINTLN("GSM watchdog: modem recovered");
       }
+      // Registration (CREG 2/4) alone must NOT trigger a hardware reset:
+      // SIM800L can take minutes to register on a weak network, and frequent
+      // resets prevent registration and kill in-flight SMS replies.
     }
     return;
   }
