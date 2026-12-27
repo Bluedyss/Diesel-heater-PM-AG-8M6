@@ -700,8 +700,15 @@ static void saveSmsSettings() {
   prefs.putString("smsCreditPhone", smsCreditPhone);
   prefs.putString("smsCreditReply", smsCreditReply);
 }
+static String gsmTrace[48];
+static int gsmTraceIdx = 0;
+static void gsmTraceAdd(const String& s) {
+  gsmTrace[gsmTraceIdx] = s;
+  gsmTraceIdx = (gsmTraceIdx + 1) % 48;
+}
 static void gsmSendAt(const String& cmd) {
   gsmSerial.print(cmd); gsmSerial.print("\r\n");
+  gsmTraceAdd("TX " + cmd);
   DPRINTF("GSM TX %s\n", cmd.c_str());
 }
 static bool gsmWaitFor(const String& expect, unsigned long timeout) {
@@ -711,17 +718,18 @@ static bool gsmWaitFor(const String& expect, unsigned long timeout) {
   while (millis() < end) {
     while (gsmSerial.available()) {
       char c = (char)gsmSerial.read();
-      if (expect == ">" && c == '>') { DPRINTLN("GSM RX >"); return true; }
+      if (expect == ">" && c == '>') { gsmTraceAdd("RX >"); DPRINTLN("GSM RX >"); return true; }
       if (c == '\r') continue;
       if (c == '\n') {
         line.trim();
         if (line.length()) {
+          gsmTraceAdd("RX " + line);
           DPRINTF("GSM RX %s\n", line.c_str());
           gsmLastResponse = line;
           smsReplyToUrc(line);
         }
         if (line.indexOf("ERROR") >= 0) return false;
-        if (line.indexOf(expect) >= 0) return true;
+        if (line == expect) return true;
         line = "";
       } else if (line.length() < 160) {
         line += c;
@@ -729,6 +737,7 @@ static bool gsmWaitFor(const String& expect, unsigned long timeout) {
     }
     delay(5);
   }
+  gsmTraceAdd("TIMEOUT waiting " + expect);
   return false;
 }
 static bool gsmSendAtWait(const String& cmd, const String& expect, unsigned long timeout) {
@@ -739,6 +748,7 @@ static void gsmFlushOk(unsigned long timeout = 1500) {
   gsmWaitFor("OK", timeout); // discard trailing OK/ERROR of the previous AT command
 }
 static bool gsmSetSmsTextMode(bool unicode) {
+  gsmSendAtWait("ATE0", "OK", 1000); // disable echo so reply text cannot be mistaken for AT response
   if (!gsmSendAtWait("AT+CMGF=1", "OK", 2000)) return false;
   if (unicode) {
     gsmSendAtWait("AT+CSCS=\"UCS2\"", "OK", 2000);
@@ -760,6 +770,9 @@ static bool gsmSendSmsNow(const String& to, const String& text) {
   }
   String toSend = to;
   String body = text;
+  if (!unicode) {
+    toSend.replace("+", ""); // SIM800 GSM charset accepts digits; leading + can stall CMGS
+  }
   if (unicode) {
     // SIM800 expects UCS2 hex for address and body when CSCS=UCS2.
     toSend = utf8ToUcs2Hex(to);
@@ -770,6 +783,7 @@ static bool gsmSendSmsNow(const String& to, const String& text) {
   gsmLastResponse = "";
   // Drain any pending URC/old response so the CMGS prompt is not missed.
   gsmWaitFor("__drain__", 120);
+  gsmTraceAdd(String("TX AT+CMGS=\"") + toSend + "\" (to=" + to + ",unicode=" + (unicode?1:0) + ")");
   gsmSerial.print("AT+CMGS=\""); gsmSerial.print(toSend); gsmSerial.print("\"\r\n");
   if (!gsmWaitFor(">", 5000)) {
     lastSmsMs = millis();
@@ -778,9 +792,11 @@ static bool gsmSendSmsNow(const String& to, const String& text) {
     gsmSetSmsTextMode(false);
     return false;
   }
+  gsmTraceAdd("TX BODY len=" + String(body.length()) + " subj='" + body.substring(0, 24) + "'");
   gsmSerial.print(body);
   gsmSerial.write(26);
-  bool ok = gsmWaitFor("OK", 15000);
+  gsmTraceAdd("TX CTRL_Z");
+  bool ok = gsmWaitFor("OK", 20000);
   lastSmsMs = millis();
   if (ok) lastSmsResult = unicode ? "OK_UCS2" : "OK";
   else {
@@ -1316,7 +1332,14 @@ static void handleSmsGet() {
   out += gsmModemReady ? 1 : 0;
   out += ",\"lastSms\":\""; out += smsJsonEsc(lastSmsResult);
   out += "\",\"lastSmsMs\":"; out += lastSmsMs;
-  out += ",\"cmdStart\":\""; out += smsJsonEsc(smsCmdStart);
+  out += ",\"gsmTrace\":[";
+  for (int i = 0; i < 48; i++) {
+    int k = (gsmTraceIdx + i) % 48;
+    if (!gsmTrace[k].length()) continue;
+    if (out.charAt(out.length()-1) != '[') out += ",";
+    out += "\""; out += smsJsonEsc(gsmTrace[k]); out += "\"";
+  }
+  out += "],\"cmdStart\":\""; out += smsJsonEsc(smsCmdStart);
   out += "\",\"cmdStop\":\""; out += smsJsonEsc(smsCmdStop);
   out += "\",\"cmdStatus\":\""; out += smsJsonEsc(smsCmdStatus);
   out += "\",\"cmdSet\":\""; out += smsJsonEsc(smsCmdSet);
