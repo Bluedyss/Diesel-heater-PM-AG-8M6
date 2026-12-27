@@ -406,6 +406,8 @@ struct SmsSetConfirm {
 static SmsSetConfirm smsSetConfirm;
 static bool gsmModemReady = false;
 static bool gsmUrcBusy = false;
+static bool gsmBootDuringWait = false;
+static unsigned long gsmBootCount = 0, gsmLastBootMs = 0;
 static int smsCharset = -1; // 0=GSM 7-bit, 1=UCS2, -1=unknown
 static int gsmAtFail = 0, gsmSimFail = 0;
 static unsigned long nextGsmCheck = 0;
@@ -711,10 +713,15 @@ static void gsmTraceAdd(const String& s) {
 }
 static void gsmNoteBootUrc(const String& line) {
   // SIM800L emits Call Ready / SMS Ready only after boot or reset.
-  if (line == "SMS Ready" || line == "Call Ready") {
+  if (line == "Call Ready" || line == "SMS Ready") {
     gsmModemReady = false;
     smsCharset = -1;
-    nextGsmCheck = millis() + 3000;
+    gsmBootDuringWait = true;
+  }
+  if (line == "SMS Ready") { // once per boot, after SIM initialisation
+    gsmBootCount++;
+    gsmLastBootMs = millis();
+    nextGsmCheck = millis() + 8000; // let the modem finish booting before AT setup
     gsmTraceAdd("BOOT " + line);
   }
 }
@@ -746,6 +753,7 @@ static void gsmSendAt(const String& cmd) {
 }
 static bool gsmWaitFor(const String& expect, unsigned long timeout) {
   gsmLastResponse = "";
+  if (expect != "__drain__") gsmBootDuringWait = false;
   unsigned long end = millis() + timeout;
   String line;
   while (millis() < end) {
@@ -769,6 +777,7 @@ static bool gsmWaitFor(const String& expect, unsigned long timeout) {
         line += c;
       }
     }
+    if (gsmBootDuringWait) { gsmTraceAdd("ABORT modem reboot"); return false; }
     delay(5);
   }
   gsmTraceAdd("TIMEOUT waiting " + expect);
@@ -797,14 +806,28 @@ static bool gsmSetSmsTextMode(bool unicode) {
 static bool smsSendBusy = false;
 static String smsQueuedTo = "", smsQueuedText = "";
 static unsigned long lastSmsTxMs = 0, smsNextTxMs = 0;
+static int smsRetryLeft = 0;
+static String smsRetryTo = "", smsRetryText = "";
+static unsigned long smsRetryAt = 0;
 static bool gsmSendSmsNow(const String& to, const String& text) {
   if (!to.length()) return false;
-  // SIM800L draws up to 2 A in TX bursts; allow the supply to recover between sends.
+  // SIM800L draws high current during TX bursts; space consecutive submissions.
   if (lastSmsTxMs) {
     unsigned long since = millis() - lastSmsTxMs;
-    if (since < 2000) delay(2000 - since);
+    if (since < 5000) delay(5000 - since);
   }
   lastSmsTxMs = millis();
+  // After a modem reboot, wait until it is registered before submitting SMS.
+  if (gsmLastBootMs && millis() - gsmLastBootMs < 60000) {
+    for (int i = 0; i < 12; i++) {
+      String cr = gsmAtDiag("AT+CREG?", 1200);
+      int p = cr.indexOf("+CREG:");
+      int reg = (p >= 0) ? gsmNthInt(cr.substring(p + 6), 1) : -1;
+      if (reg == 1 || reg == 5) break;
+      delay(1500);
+    }
+  }
+  unsigned long bootBefore = gsmBootCount;
   String toSend = to;
   toSend.replace("+", ""); // GSM charset accepts digits; leading + can stall CMGS
   String body = smsToGsm7(text);
@@ -827,8 +850,15 @@ static bool gsmSendSmsNow(const String& to, const String& text) {
   gsmSerial.print(body);
   gsmSerial.write(26);
   gsmTraceAdd("TX CTRL_Z");
-  bool ok = gsmWaitFor("OK", 20000);
+  bool ok = gsmWaitFor("OK", 15000);
   lastSmsMs = millis();
+  if (!ok && gsmBootCount > bootBefore && smsRetryLeft < 2) {
+    // Modem rebooted before +CMGS completed: SMS was not delivered, retry once recovered.
+    smsRetryTo = to; smsRetryText = text;
+    smsRetryLeft = 2;
+    smsRetryAt = millis() + 8000;
+    gsmTraceAdd("TX SCHEDULED RETRY");
+  }
   if (ok) lastSmsResult = unicode ? "OK_UCS2" : "OK";
   else {
     lastSmsResult = "FAIL";
@@ -847,7 +877,7 @@ static bool gsmSendSms(const String& to, const String& text) {
   smsSendBusy = true;
   bool ok = gsmSendSmsNow(to, text);
   smsSendBusy = false;
-  smsNextTxMs = millis() + 2000;
+  smsNextTxMs = millis() + 5000;
   return ok;
 }
 static void gsmSendQueued() {
@@ -855,6 +885,15 @@ static void gsmSendQueued() {
   String qTo = smsQueuedTo, qText = smsQueuedText;
   smsQueuedTo = ""; smsQueuedText = "";
   gsmSendSms(qTo, qText);
+}
+static void gsmRunRetry() {
+  if (!smsRetryLeft || smsSendBusy || millis() < smsRetryAt) return;
+  String to = smsRetryTo, text = smsRetryText;
+  if (--smsRetryLeft <= 0) { smsRetryTo = ""; smsRetryText = ""; }
+  smsSendBusy = true;
+  gsmSendSmsNow(to, text);
+  smsSendBusy = false;
+  smsNextTxMs = millis() + 5000;
 }
 static String smsNum1(float v) {
   if (isnan(v)) return String("--");
@@ -1368,6 +1407,8 @@ static void handleSmsGet() {
   out += ",\"atFail\":"; out += gsmAtFail;
   out += ",\"simFail\":"; out += gsmSimFail;
   out += ",\"queued\":"; out += smsQueuedText.length() ? 1 : 0;
+  out += ",\"retry\":"; out += smsRetryLeft;
+  out += ",\"boots\":"; out += gsmBootCount;
   out += ",\"gsmTrace\":[";
   for (int i = 0; i < 48; i++) {
     int k = (gsmTraceIdx + i) % 48;
@@ -1418,17 +1459,18 @@ static void gsmPoll() {
   static bool pendingCmt = false, pendingCmgr = false;
   static String cmtFrom = "", cmgrFrom = "";
   if (gsmSerial.available() <= 0) {
+    gsmRunRetry();
     gsmSendQueued();
     if (millis() >= nextGsmCheck) {
       nextGsmCheck = millis() + 60000;
       if (smsSendBusy || gsmUrcBusy) return; // never reset the modem during SMS TX/reply
-      if (gsmRespOk(gsmAtDiag("AT", 1500))) {
+      if (gsmRespOk(gsmAtDiag("AT", 2500))) {
         gsmAtFail = 0;
-        if (gsmAtDiag("AT+CPIN?", 1500).indexOf("READY") >= 0) {
+        if (gsmAtDiag("AT+CPIN?", 2000).indexOf("READY") >= 0) {
           gsmSimFail = 0;
           if (!gsmModemReady) {
             gsmModemReady = true;
-            gsmSendAtWait("ATE0", "OK", 1000);
+            gsmSendAtWait("ATE0", "OK", 1500);
             gsmSendAtWait("AT+CMGF=1", "OK", 1500);
             gsmSendAtWait("AT+CNMI=2,2,0,0,0", "OK", 1500);
             gsmSendAtWait("AT+CSCS=\"GSM\"", "OK", 1500);
@@ -1437,13 +1479,13 @@ static void gsmPoll() {
           }
         } else if (++gsmSimFail >= 3) {
           gsmSimFail = 0;
-          DPRINTLN("GSM watchdog: SIM not ready, reinitialising");
-          gsmInit();
+          gsmModemReady = false; // retry AT setup, no hardware reset
+          DPRINTLN("GSM watchdog: SIM not ready, retrying config");
         }
-      } else if (++gsmAtFail >= 2) {
+      } else if (++gsmAtFail >= 4) {
         gsmAtFail = 0;
-        DPRINTLN("GSM watchdog: AT unresponsive, reinitialising");
-        gsmInit();
+        gsmModemReady = false; // software reconfig only; RST pin is for manual gsm_reinit
+        DPRINTLN("GSM watchdog: AT unresponsive, retrying config");
       }
       // Registration (CREG 2/4) alone must NOT trigger a hardware reset:
       // SIM800L can take minutes to register on a weak network, and frequent
@@ -1500,7 +1542,7 @@ static void gsmInit() {
   pinMode(GSM_RST_PIN, OUTPUT);
   digitalWrite(GSM_RST_PIN, LOW);
   delay(300);
-  pinMode(GSM_RST_PIN, INPUT); // release: module internal pull-up keeps it high
+  pinMode(GSM_RST_PIN, INPUT_PULLUP); // hold RST firmly high after release
   gsmSerial.begin(9600, SERIAL_8N1, GSM_RX_PIN, GSM_TX_PIN);
   delay(1200);
   gsmModemReady = gsmSendAtWait("AT", "OK", 2000);
@@ -3332,6 +3374,7 @@ void setup() {
   loadSmsLog();
   // GPIO5 is no longer used. Hold it low so the transistor cannot activate.
   pinMode(5, INPUT_PULLDOWN);
+  pinMode(GSM_RST_PIN, INPUT_PULLUP); // keep SIM800L out of reset during ESP boot
   bt.begin(250000, SERIAL_8N1, UART_RX_PIN, UART_TX_PIN);
   gsmInit();
 
